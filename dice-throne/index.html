@@ -1,0 +1,43 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Dice Throne | Levi Eby</title>
+  <link rel="stylesheet" href="../style.css">
+</head>
+<body>
+  <header>
+    <a class="brand" href="../index.html">LE<span>.</span></a>
+    <nav aria-label="Main">
+      <a href="../index.html">Home</a>
+      <a href="../lab/index.html">Lab</a>
+    </nav>
+  </header>
+  <main class="study">
+    <a href="../index.html#project">&larr; Back to featured project</a>
+    <h1>Dice Throne<span>.</span></h1>
+    <small>Coursework &middot; Fall 2026</small>
+    <p class="intro">Five dice, three rolls. Which dice should you keep to maximize your expected score?</p>
+    <div class="actions">
+      <a class="primary" href="Final_Project.pdf">View report (PDF, 12 pages)</a>
+      <a href="Final_Project.pdf" download>Download PDF (2.3 MB)</a>
+      <a href="https://github.com/levgrav/dice-throne-ai">View on GitHub</a>
+    </div>
+    <section>
+      <h2>Two ways to choose a roll</h2>
+      <p>I isolated the offensive roll phase of Dice Throne&trade; and generalized it into a dice re-roll problem. The goal was to maximize the score for one turn. The model leaves out the rest of the match.</p>
+      <p><strong>Dynamic programming (DP)</strong> works backward from the final roll. It weighs every possible outcome by its probability to find the optimal choice for each state.</p>
+      <p><strong>Monte Carlo tree search (MCTS)</strong> estimates the value of each choice by simulating how the remaining rolls might play out.</p>
+    </section>
+    <section>
+      <h2>What I found</h2>
+      <p>DP earned higher average scores and was faster on the smaller problems I tested. As the problems grew, MCTS runtime per game increased more slowly, but it started from a much higher baseline. For the smaller cases, DP gave me both speed and an optimal strategy.</p>
+      <h3>My contribution</h3>
+      <p>I ran the experiments and wrote all the code except <code>results/visualizations.py</code>. Codex wrote that script and generated the plots and figures.</p>
+      <p><a href="Final_Project.pdf">Dynamic Programming &amp; Monte Carlo Tree Search for Dice Throne&trade; &amp; Dice Re-Roll Problems (PDF)</a></p>
+    </section>
+    <a href="../lab/index.html">Explore the Lab &rarr;</a>
+  </main>
+</body>
+</html>
