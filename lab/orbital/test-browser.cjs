@@ -1,0 +1,581 @@
+const { chromium } = require("playwright-core"),
+  fs = require("fs"),
+  assert = require("node:assert/strict"),
+  http = require("http"),
+  path = require("path"),
+  crypto = require("crypto");
+const live = process.argv.includes("--live"),
+  prefix = live ? "published" : "local";
+// Only synthetic fixtures in a disposable browser context. Keep screenshots outside the checkout.
+const output = fs.mkdtempSync(
+  path.join(require("node:os").tmpdir(), "orbital-review-"),
+);
+console.log("Screenshots", output);
+const shot = (name) => path.join(output, prefix + "-" + name + ".png");
+const base = "/lab/orbital/";
+const types = {
+  html: "text/html",
+  css: "text/css",
+  mjs: "text/javascript",
+  svg: "image/svg+xml",
+  eph: "application/octet-stream",
+};
+const server = http.createServer((req, res) => {
+  const file = req.url.slice(base.length) || "index.html",
+    type = types[file.split(".").pop()];
+  if (
+    !req.url.startsWith(base) ||
+    !type ||
+    !/^[-a-z0-9]+\.\w+$/.test(file) ||
+    !fs.existsSync(file)
+  ) {
+    res.writeHead(404);
+    res.end();
+    return;
+  }
+  res.writeHead(200, {
+    "Content-Type": type,
+    "Content-Length": fs.statSync(file).size,
+  });
+  fs.createReadStream(file).pipe(res);
+});
+const bytes = (b) => crypto.createHash("sha256").update(b).digest("hex");
+(async () => {
+  const b = await chromium.launch({ channel: "chrome", headless: true });
+  if (!live) await new Promise((ok) => server.listen(0, "127.0.0.1", ok));
+  const url = live
+    ? "https://levgrav.github.io" + base
+    : "http://127.0.0.1:" + server.address().port + base;
+
+  let p;
+  try {
+    const ctx = await b.newContext({
+      viewport: { width: 1360, height: 960 },
+      timezoneId: "America/Chicago",
+      locale: "en-US",
+      acceptDownloads: true,
+    });
+    p = await ctx.newPage();
+    p.setDefaultTimeout(12000);
+    const errors = [],
+      requests = [];
+    p.on("pageerror", (e) => {
+      errors.push(e.message);
+      console.log("page error", e.message);
+    });
+    p.on("request", (r) => requests.push(r.method() + " " + r.url()));
+    p.on("console", (m) => {
+      if (m.type() === "error") console.log("console error", m.text());
+    });
+    await p.clock.setFixedTime(new Date("2026-12-01T16:00:00Z"));
+    const tap = async (name) =>
+      p.getByRole("button", { name, exact: true }).first().click();
+    const tab = async (name) => p.click('[data-view="' + name + '"]');
+    const check = async () =>
+      assert(
+        await p.evaluate(
+          () => document.documentElement.scrollWidth <= window.innerWidth + 1,
+        ),
+      );
+    const shotPage = async (name) => {
+      await check();
+      await p.screenshot({ path: shot(name) });
+    };
+    const mobile = () => p.setViewportSize({ width: 390, height: 844 }),
+      desktop = () => p.setViewportSize({ width: 1360, height: 960 });
+    const add = async (
+      name,
+      date = "20251208",
+      time = "12:00",
+      kind = "Birthday",
+      zone = "America/Chicago",
+    ) => {
+      await p.click("#add");
+      await p.fill("[name=title]", name);
+      await p.fill("[name=date]", date);
+      await p.fill("[name=time]", time);
+      await p.fill("[name=zone]", zone);
+      await p.selectOption("[name=kind]", kind);
+      await tap("Save event");
+      await p.waitForSelector("#editor", { state: "hidden" });
+    };
+    const select = async (n) => p.selectOption("#planet", n);
+    const download = async (id) => {
+      const [d] = await Promise.all([p.waitForEvent("download"), p.click(id)]);
+      return fs.readFileSync(await d.path());
+    };
+    const jump = async (value) => {
+      await p.fill("#jump", value);
+      await p.click("#monthForm button");
+    };
+    const day = async (n) => p.click('[data-day="' + n + '"]');
+    const row = () => p.locator("#rows .row").first();
+    const names = ["Ari", "Bea", "Cora", "Drew", "Ellis"];
+    await p.goto(url);
+    await p.waitForSelector("nav button");
+    await shotPage("welcome");
+    for (const [i, name] of names.entries())
+      await add(
+        name,
+        "20251208",
+        "12:00",
+        i === 1 ? "Anniversary" : "Birthday",
+      );
+    console.log(
+      "Year window",
+      await p.locator("#rows .row").count(),
+      "rows. Mercury for Ari",
+      await p
+        .locator(".row")
+        .filter({ hasText: /Ari.*Mercury/s })
+        .count(),
+    );
+    assert.equal(
+      await p
+        .locator(".row")
+        .filter({ hasText: /Ari.*Mercury/s })
+        .count(),
+      4,
+    );
+    assert.equal(
+      await p
+        .locator(".row")
+        .filter({ hasText: /Neptune/ })
+        .count(),
+      0,
+    );
+    await p.reload();
+    await p.waitForSelector(".grid");
+    await tab("Events");
+    assert.equal(await p.locator("[data-edit]").count(), 5);
+    await p.locator("[data-edit]").first().click();
+    await p.fill("[name=title]", "Aria");
+    await tap("Save event");
+    await p.reload();
+    await tab("Events");
+    assert.match(await p.locator("#view").innerText(), /Aria/);
+    await add("Remove me", "00040229", "00:00", "Other event", "UTC");
+    await tab("Events");
+    await p
+      .locator(".row")
+      .filter({ hasText: "Remove me" })
+      .locator("[data-edit]")
+      .click();
+    p.once("dialog", (d) => d.accept());
+    await p.click("#remove");
+    assert.equal(await p.locator("[data-edit]").count(), 5);
+    await add(
+      "Independence Day",
+      "17760704",
+      "",
+      "Anniversary",
+      "America/New_York",
+    );
+    await add("Dawn", "00010101", "", "Other event", "UTC");
+    await add("Voyager", "20000229", "07:15");
+    await tab("Calendar");
+    await select("2");
+    await jump("0002-01");
+    console.log("early month", await p.locator(".panel h2").innerText());
+    assert.match(await p.locator(".panel h2").innerText(), /January 2$/);
+    await jump("0001-01");
+    assert(await p.locator("#prev").isDisabled());
+    await jump("9999-12");
+    assert(await p.locator("#next").isDisabled());
+    await jump("2026-07");
+    await day(3);
+    assert.match(await p.locator("#rows").innerText(), /Independence Day/);
+    await p.click("#today");
+    await day(8);
+    assert.equal(await p.locator("#rows .row").count(), 5);
+    assert.equal(await p.locator('[data-day="8"] i').count(), 3);
+    assert.match(await p.locator('[data-day="8"]').innerText(), /\+2/);
+    console.log("overlap", await p.locator("#count").innerText());
+    await p.evaluate(() => scrollTo(0, 0));
+    await shotPage("desktop-calendar");
+    await mobile();
+    await shotPage("mobile-calendar");
+    await p.screenshot({ path: shot("mobile-calendar-full"), fullPage: true });
+    await p.selectOption("#person", { label: "Aria" });
+    await day(8);
+    assert.equal(await p.locator("#rows .row").count(), 1);
+    await row().click();
+    assert.equal(await p.locator("[data-extra]").count(), 4);
+    const ics = (await download("#ics")).toString();
+    assert(
+      ics.includes("DTSTART:20261208T180000Z") && ics.includes("TRIGGER:-P1D"),
+    );
+    await p.fill('[data-name="0"]', "Luna");
+    await p.fill("#message", "May your next orbit be full of joy!");
+    await p.check('[data-extra="1"]');
+    await p.fill('[data-name="1"]', "Nova");
+    await p.check("#include");
+    const joint = await p.locator("canvas").getAttribute("aria-label");
+    assert(
+      joint.includes("Luna") &&
+        joint.includes("Nova") &&
+        joint.includes("anniversary") &&
+        !joint.includes("Cora") &&
+        !joint.includes("2026"),
+    );
+    const hash = await p
+      .locator("canvas")
+      .evaluate((el) => el.toDataURL().split(",")[1]);
+    const saved = await download("#png");
+    assert.equal(bytes(saved), bytes(Buffer.from(hash, "base64")));
+    fs.writeFileSync(shot("joint-png"), saved);
+    await desktop();
+    await p.setViewportSize({ width: 1360, height: 1230 });
+    await p.locator("#info").evaluate((el) => (el.scrollTop = 0));
+    await p.locator("#info").screenshot({ path: shot("desktop-joint") });
+    await p.fill(
+      '[data-name="1"]',
+      "An extremely long fictional name that spans lines",
+    );
+    assert(await p.locator("#png").isEnabled());
+    await p.fill('[data-name="1"]', "");
+    assert(await p.locator("#png").isDisabled());
+    await p.click("#info [data-close]");
+    await desktop();
+    await tab("Progress");
+    await select("");
+    assert.equal(await p.locator("#rows .row").count(), 8);
+    assert.equal(await p.locator(".frequency").count(), 8);
+    await p.selectOption("#person", { label: "Voyager" });
+    await p.evaluate(() => scrollTo(0, 0));
+    await shotPage("desktop-progress");
+    await p.locator(".row").filter({ hasText: "Mars" }).click();
+    await p.fill('[data-name="0"]', "Mira");
+    assert.equal(await p.locator("[data-extra]").count(), 0);
+    await p.setViewportSize({ width: 1360, height: 1060 });
+    await p.locator("#info").screenshot({ path: shot("desktop-single") });
+    await mobile();
+    await p.locator("#info").evaluate((el) => (el.scrollTop = 0));
+    await shotPage("mobile-single");
+    const single = await download("#png");
+    fs.writeFileSync(shot("single-png"), single);
+    assert(!(await p.locator("#include").isChecked()));
+    await p.click("#info [data-close]");
+    await tab("Upcoming");
+    await select("custom");
+    await p.click('[data-p="0"]');
+    assert.equal(
+      await p.locator(".row").filter({ hasText: "Mercury" }).count(),
+      0,
+    );
+    await select("");
+    await p.selectOption("#person", { label: "All events" });
+    await p.setViewportSize({ width: 320, height: 780 });
+    await check();
+    await mobile();
+    assert.equal(requests.filter((s) => s.includes("eph")).length, 0);
+    let started = Date.now();
+    await p.selectOption("#mode", "jpl");
+    await p.waitForSelector("#rows .row", { timeout: 90000 });
+    console.log("JPL first render ms", Date.now() - started);
+    assert.match(await p.locator("#rows").innerText(), /Mean estimate/);
+    assert.match(await p.locator("#rows").innerText(), /JPL DE440/);
+    await p.selectOption("#person", { label: "Independence Day" });
+    await select("2");
+    await p.click("#compare");
+    assert.match(
+      await p.locator("#aligned").innerText(),
+      /Earth #251.*Jul 3, 2027/,
+    );
+    assert.match(
+      await p.locator("#physical").innerText(),
+      /Earth #251.*Jul 8, 2027/,
+    );
+    await shotPage("mobile-compare");
+    await p.click("#methods [data-close]");
+    console.log("Independence", await p.locator("#rows").innerText());
+    await row().click();
+    assert.match(await p.locator("#info").innerText(), /1776-07-04/);
+    await p.click("#info [data-close]");
+    await tab("Calendar");
+    await jump("2026-07");
+    assert.equal(await p.locator(".grid i").count(), 1);
+    await tab("Space");
+    await p.waitForSelector(".space [data-planet]");
+    assert.equal(await p.locator(".trail").count(), 8);
+    const getPath = () => p.locator(".trail").first().getAttribute("points");
+    const trail = await getPath();
+    await p.selectOption("#mode", "calendar");
+    assert.equal(await getPath(), trail);
+    await p.click("#birth");
+    assert.equal(await p.locator(".trail").count(), 0);
+    assert.match(await p.locator("#view").innerText(), /1776/);
+    await p.click("#now");
+    await p.selectOption("#mapEvent", { label: "Voyager" });
+    await shotPage("mobile-space");
+    await desktop();
+    await p.selectOption("#scale", "1");
+    assert.equal(await p.locator("#paths polyline").count(), 16);
+    await p.click("#plus");
+    await p.click("#plus");
+    assert.match(await p.locator("#distance").innerText(), /2.7/);
+    const bbox = await p.locator(".space").boundingBox();
+    const transform = () => p.locator("#paths").getAttribute("transform");
+    const before = await transform();
+    await p.mouse.move(bbox.x + 90, bbox.y + 180);
+    await p.mouse.down();
+    await p.mouse.move(bbox.x + 120, bbox.y + 190, { steps: 5 });
+    await p.mouse.up();
+    assert.notEqual(await transform(), before);
+    await p.click("#reset");
+    await shotPage("desktop-space");
+    const cdp = await ctx.newCDPSession(p);
+    await cdp.send("Emulation.setTouchEmulationEnabled", {
+      enabled: true,
+      maxTouchPoints: 2,
+    });
+    const centerX = bbox.x + bbox.width / 2,
+      centerY = bbox.y + bbox.height / 2;
+    const touch = (type, span) =>
+      cdp.send("Input.dispatchTouchEvent", {
+        type,
+        touchPoints: span
+          ? [
+              { id: 1, x: centerX - span, y: centerY },
+              { id: 2, x: centerX + span, y: centerY },
+            ]
+          : [],
+      });
+    await touch("touchStart", 50);
+    await touch("touchMove", 100);
+    await touch("touchEnd", 0);
+    await p.waitForFunction(() =>
+      document.querySelector("#distance").textContent.includes("2.0×"),
+    );
+    await cdp.detach();
+    await p.click("#reset");
+    await p.selectOption("#mapEvent", { label: "Dawn" });
+    assert.equal(await p.locator(".trail").count(), 0);
+    await p.click("#birth");
+    assert.match(
+      await p.locator("#view").innerText(),
+      /No planetary positions/,
+    );
+    await p.click("#now");
+    await p.fill("#mapdate", "1550-01-01");
+    assert.equal(await p.locator("[data-planet]").count(), 8);
+    await tab("Events");
+    await p.selectOption("#mode", "jpl");
+    await p.reload();
+    await p.waitForSelector(".grid", { timeout: 120000 });
+    assert.equal(await p.inputValue("#mode"), "jpl");
+    assert(
+      requests.every((s) => s.startsWith("GET " + url) && !/[?#]/.test(s)),
+    );
+    console.log(
+      "Unique requests",
+      new Set(requests).size,
+      "all static same-origin GETs",
+    );
+    const fixture = (id, title, date = "2025-12-08", kind = "Birthday") => ({
+      id,
+      title,
+      kind,
+      date,
+      time: "12:00",
+      zone: "America/Chicago",
+    });
+    const collisions = [
+      fixture("a", "Finley"),
+      fixture("g", "Milo"),
+      fixture("b", "Orion", "2026-09-11", "Anniversary"),
+      ...Array.from({ length: 15 }, (_, i) =>
+        fixture("fixture" + i, "Star " + i, "2025-12-16"),
+      ),
+      fixture("c", "Lyra", "2008-12-12"),
+      fixture("d", "Lumen", "2009-12-12"),
+      fixture("e", "Juniper", "2019-12-12"),
+      fixture("f", "Venus Club", "2000-12-24", "Other event"),
+      fixture("d2", "🎂 <B> ✨", "0001-01-01"),
+    ];
+    const seed = async (events) => {
+      await p.evaluate(
+        (events) =>
+          localStorage.setItem(
+            "orbital.web.v1",
+            JSON.stringify({ mode: "calendar", events }),
+          ),
+        events,
+      );
+      await p.reload();
+      await p.waitForSelector(".grid");
+    };
+    await seed(collisions);
+    await mobile();
+    await select("2");
+    await day(8);
+    const dots = async (n) =>
+      p
+        .locator('[data-day="' + n + '"] i')
+        .evaluateAll((is) =>
+          is.map((i) => ({
+            color: i.style.background,
+            x: i.getBoundingClientRect().left,
+          })),
+        );
+    const two = await dots(8);
+    assert.equal(two.length, 2);
+    assert(two[0].color === two[1].color && two[1].x - two[0].x >= 8);
+    assert.equal((await dots(12)).length, 3);
+    assert.equal((await dots(16)).length, 3);
+    assert.match(await p.locator('[data-day="16"]').innerText(), /\+12/);
+    await p.mouse.move(0, 0);
+    await p.evaluate(() => {
+      scrollTo(0, 0);
+      document.activeElement.blur();
+    });
+    await p.screenshot({ path: shot("mobile-overlap"), fullPage: true });
+    await desktop();
+    await p.setViewportSize({ width: 1360, height: 1040 });
+    await shotPage("desktop-overlap");
+    await p.setViewportSize({ width: 320, height: 800 });
+    await p.evaluate(() => (document.documentElement.style.fontSize = "125%"));
+    await check();
+    const fits = await p
+      .locator(".grid button")
+      .evaluateAll((els) =>
+        els.every(
+          (el) =>
+            el.scrollWidth <= el.clientWidth + 1 &&
+            el.scrollHeight <= el.clientHeight + 1,
+        ),
+      );
+    assert(fits);
+    await day(16);
+    assert.equal(await p.locator("#rows .row").count(), 15);
+    await p.evaluate(() => (document.documentElement.style.fontSize = ""));
+    await desktop();
+    await day(8);
+    await row().click();
+    assert.equal(await p.locator("[data-extra]").count(), 2);
+    await p
+      .locator("label.check")
+      .filter({ hasText: "Mercury anniversary" })
+      .locator("input")
+      .check();
+    assert.match(
+      await p.locator("canvas").getAttribute("aria-label"),
+      /Mercury anniversary/,
+    );
+    await p.setViewportSize({ width: 1360, height: 1200 });
+    await p.locator("#info").screenshot({ path: shot("desktop-mixed-joint") });
+    // Replace only the operating system handoff. Never open a native target.
+    await p.evaluate(() => {
+      Object.defineProperty(navigator, "canShare", {
+        configurable: true,
+        value: () => true,
+      });
+      Object.defineProperty(navigator, "share", {
+        configurable: true,
+        value: async (payload) => {
+          const f = payload.files[0];
+          window.previewResult = {
+            keys: Object.keys(payload).sort(),
+            filename: f.name,
+            type: f.type,
+            text: payload.text,
+            hash: Array.from(
+              new Uint8Array(
+                await crypto.subtle.digest("SHA-256", await f.arrayBuffer()),
+              ),
+              (x) => x.toString(16).padStart(2, "0"),
+            ).join(""),
+          };
+        },
+      });
+    });
+    const handoff = async () => {
+      await p.evaluate(() => (window.previewResult = null));
+      await p.click("#share");
+      await p.waitForFunction(() => window.previewResult !== null);
+      return p.evaluate(() => window.previewResult);
+    };
+    const first = await handoff();
+    assert.deepEqual(first.keys, ["files"]);
+    assert.equal(first.type, "image/png");
+    assert.equal(first.hash, bytes(await download("#png")));
+    await p.check("#include");
+    const second = await handoff();
+    assert.deepEqual(second.keys, ["files", "text"]);
+    assert.equal(second.text, "https://github.com/levgrav/orbital/releases");
+    assert.equal(first.hash, second.hash);
+    await p.evaluate(() =>
+      Object.defineProperty(navigator, "canShare", {
+        configurable: true,
+        value: () => false,
+      }),
+    );
+    assert.equal(bytes(await download("#share")), first.hash);
+    await p.click("#info [data-close]");
+    await tab("Progress");
+    await p.selectOption("#person", { label: "Finley" });
+    await select("");
+    const images = new Set();
+    for (let i = 0; i < 8; i++) {
+      await p.locator(".row").nth(i).click();
+      const img = await download("#png");
+      assert.equal(img.readUInt32BE(16), 1080);
+      assert.equal(img.readUInt32BE(20), 1350);
+      images.add(bytes(img));
+      await p.click("#info [data-close]");
+    }
+    assert.equal(images.size, 8);
+    await tab("Calendar");
+    await p.selectOption("#person", { label: "All events" });
+    await p.selectOption("#mode", "jpl");
+    await p.waitForSelector(".grid", { timeout: 90000 });
+    await select("2");
+    await day(8);
+    assert.equal((await dots(8)).length, 2);
+    await row().click();
+    assert.match(await p.locator("#info").innerText(), /JPL DE440/);
+    await p.click("#info [data-close]");
+    await p.selectOption("#mode", "calendar");
+    await p.evaluate(() =>
+      localStorage.setItem("orbital.web.v1", '{"mode":"calendar","events":[]}'),
+    );
+    await p.selectOption("#mode", "jpl");
+    assert.match(await p.locator("#storage").innerText(), /another tab/);
+    assert.equal(
+      await p.evaluate(
+        () => JSON.parse(localStorage.getItem("orbital.web.v1")).events.length,
+      ),
+      0,
+    );
+    console.log(
+      "Same-color overlap, +12, 125% font, all eight card exports, mixed choices, simulated share handoff and cross-tab conflict passed",
+    );
+    await p.evaluate(() => localStorage.setItem("orbital.web.v1", "{bad"));
+    await p.reload();
+    await p.waitForSelector("#storage:not(:empty)");
+    await p.selectOption("#mode", "jpl");
+    assert.equal(
+      await p.evaluate(() => localStorage.getItem("orbital.web.v1")),
+      "{bad",
+    );
+    assert.deepEqual(errors, []);
+    console.log("Browser functional checks passed", prefix);
+  } catch (e) {
+    if (p) {
+      console.log(
+        await p
+          .locator("body")
+          .innerText()
+          .then((v) => v.slice(0, 650)),
+      );
+      await p.screenshot({ path: shot("failure") });
+    }
+    throw e;
+  } finally {
+    await b.close();
+    if (!live) server.close();
+  }
+})().catch((e) => {
+  console.error(e);
+  process.exitCode = 1;
+});

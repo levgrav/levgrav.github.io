@@ -1,84 +1,123 @@
-import { names, colors, orbit, kernel, day, tau } from "./core.mjs";
-const $ = (s) => document.querySelector(s);
-const esc = (s) =>
-  String(s)
-    .replaceAll("&", "&amp;")
-    .replaceAll("<", "&lt;")
-    .replaceAll(">", "&gt;")
-    .replaceAll('"', "&quot;");
+import { names, colors, orbit, kernel } from "./core.mjs";
+import { mascot } from "./art.mjs";
+import {
+  esc,
+  opts,
+  personColor,
+  localDate,
+  yearEnd,
+  validDate,
+  library,
+  tracks,
+  between,
+  choices,
+} from "./model.mjs";
+import { space } from "./space.mjs";
+import { milestone, drawCard } from "./card.mjs";
+
+const $ = (selector) => document.querySelector(selector);
 const zone = Intl.DateTimeFormat().resolvedOptions().timeZone;
 const key = "orbital.web.v1";
-let events = [],
-  position,
-  loading,
-  editing,
-  view = "Upcoming",
-  filter = "",
-  planet = "",
-  selected = new Date(),
-  zoom = 1,
-  scale = false;
-let month = new Date(selected.getFullYear(), selected.getMonth(), 1);
-const views = ["Upcoming", "Calendar", "Progress", "Space", "Events"];
 const mode = $("#mode"),
   output = $("#view"),
   info = $("#info"),
   editor = $("#editor"),
   form = $("#entry");
-const say = (s) => ($("#notice").textContent = s);
+const views = {
+  Calendar: [
+    "▦",
+    5,
+    "The universe is celebrating!",
+    "One birthday. Eight planets. Endless reasons for cake.",
+  ],
+  Upcoming: [
+    "✦",
+    3,
+    "Coming around again",
+    "Every orbit is another reason to celebrate.",
+  ],
+  Progress: [
+    "◎",
+    0,
+    "The birthday race",
+    "Mercury is already on its way to another party.",
+  ],
+  Events: [
+    "♥",
+    2,
+    "Your cosmic guest list",
+    "A little party for every person and occasion.",
+  ],
+  Space: [
+    "☉",
+    7,
+    "Your solar system",
+    "Where was every planet when you arrived?",
+  ],
+};
+let events = [],
+  position,
+  loading = null,
+  editing,
+  view = "Calendar",
+  filter = "",
+  planets = [...names.keys()],
+  custom = false;
+let selected = new Date(),
+  month = localDate(selected.getFullYear(), selected.getMonth(), 1);
+const warn = (s) => ($("#storage").textContent = s);
+let snapshot,
+  writable = false;
 try {
-  const saved = JSON.parse(localStorage.getItem(key));
-  if (saved) {
+  snapshot = localStorage.getItem(key);
+  if (snapshot !== null) {
+    const saved = library(snapshot);
     events = saved.events;
     mode.value = saved.mode;
   }
+  writable = true;
 } catch {
-  say("Storage unavailable. Changes may only last this session.");
+  warn(
+    snapshot != null
+      ? "Saved events could not be read. The original data is protected. Changes here are temporary."
+      : "Storage unavailable. Changes will only last this session.",
+  );
 }
 function save() {
+  if (!writable) return;
   try {
-    localStorage.setItem(key, JSON.stringify({ events, mode: mode.value }));
+    if (localStorage.getItem(key) !== snapshot) {
+      writable = false;
+      warn(
+        "Saved events changed in another tab. Your changes here are temporary. Reload to read the latest saved events.",
+      );
+      return;
+    }
+    const next = JSON.stringify({ events, mode: mode.value });
+    localStorage.setItem(key, next);
+    snapshot = next;
   } catch {
-    say("Could not save. Changes will only last this session.");
+    warn("Could not save. Changes will only last this session.");
   }
 }
-const fmt = (t, options) => new Date(t).toLocaleDateString("en-US", options);
-const date = (t) => fmt(t, { month: "short", day: "numeric", year: "numeric" });
-const clock = (t) =>
-  new Date(t).toLocaleTimeString("en-US", {
-    hour: "numeric",
-    minute: "2-digit",
-  });
+const date = new Intl.DateTimeFormat("en-US", {
+  month: "short",
+  day: "numeric",
+  year: "numeric",
+}).format;
+const clock = new Intl.DateTimeFormat("en-US", {
+  hour: "numeric",
+  minute: "2-digit",
+  second: "2-digit",
+}).format;
+const monthLabel = new Intl.DateTimeFormat("en-US", {
+  month: "long",
+  year: "numeric",
+}).format;
 const same = (t, u) =>
   new Date(t).toDateString() === new Date(u).toDateString();
-const opts = (arr, value) =>
-  arr
-    .map(
-      ([id, s]) =>
-        `<option value="${esc(id)}" ${String(id) === String(value) ? "selected" : ""}>${esc(s)}</option>`,
-    )
-    .join("");
-const buttons = (labels, current) =>
-  labels
-    .map((s) => `<button aria-pressed="${s === current}">${s}</button>`)
-    .join("");
-function mascot(p) {
-  const c = colors[p];
-  return `<svg viewBox="0 0 110 118" aria-hidden="true">
- <circle cx="55" cy="70" r="39" fill="${c}"/>
- <path d="M22 49Q44 93 94 73A39 39 0 0 1 22 49" fill="#312354" opacity=".16"/>
- <path d="M25 62Q54 43 83 54M33 96Q59 83 86 90" fill="none" stroke="white" stroke-opacity=".26" stroke-width="6"/>
- ${p === 5 ? '<ellipse cx="55" cy="70" rx="52" ry="12" transform="rotate(-18 55 70)" stroke="#ffb595" stroke-width="6" fill="none"/>' : ""}
- <g fill="#221937"><circle cx="43" cy="68" r="4"/><circle cx="67" cy="68" r="4"/></g>
- <path d="M49 76Q55 84 61 76" stroke="#221937" stroke-width="3" fill="none"/>
- <path d="M29 40L39 6L63 32Z" fill="#fe899b" stroke="#241838" stroke-width="2"/>
- <path d="M35 23L47 19M33 32L54 26" stroke="#fff1ad" stroke-width="5"/>
- <circle cx="39" cy="6" r="6" fill="#ffe28c"/></svg>`;
-}
-$("#party").innerHTML =
-  `<svg viewBox="0 0 400 180"><g fill="#ffdc99" font-size="22"><text x="15" y="60">✦</text><text x="280" y="36">✧</text><text x="120" y="152">✦</text><text x="365" y="160">✦</text></g>
-<ellipse cx="200" cy="94" rx="198" ry="51" stroke="#b2a4f5" stroke-dasharray="5 8" fill="none" transform="rotate(-8 200 94)"/>
-${[2, 5, 3].map((p, i) => mascot(p).replace("<svg ", `<svg x="${[12, 111, 281][i]}" y="${[26, 0, 48][i]}" width="${[110, 172, 100][i]}" height="${[124, 180, 112][i]}" `)).join("")}</svg>`;
+const dot = (e) =>
+  `<i aria-hidden="true" style="background:${personColor(e.id)}"></i>`;
 $("#zones").innerHTML = opts(
   [
     ...new Set(["UTC", zone, ...(Intl.supportedValuesOf?.("timeZone") || [])]),
@@ -92,7 +131,8 @@ function edit(id) {
   $("#remove").hidden = !editing;
   $("#error").textContent = "";
   for (const [k, v] of Object.entries(editing || { zone }))
-    if (k !== "id") form.elements.namedItem(k).value = v;
+    if (["title", "kind", "date", "time", "zone"].includes(k))
+      form.elements.namedItem(k).value = v;
   editor.showModal();
 }
 $("#add").onclick = () => edit();
@@ -108,12 +148,7 @@ form.onsubmit = (ev) => {
   e.zone = e.zone.trim() || zone;
   const bad = (s) => ($("#error").textContent = s);
   if (!e.title) return bad("Enter a name.");
-  if (
-    !/^\d{4}-\d\d-\d\d$/.test(e.date) ||
-    e.date.startsWith("0000") ||
-    !Number.isFinite(Date.parse(e.date)) ||
-    new Date(e.date).toISOString().slice(0, 10) !== e.date
-  )
+  if (!validDate(e.date))
     return bad("Enter a valid date, for example 1776-07-04.");
   try {
     orbit(e, 2);
@@ -124,7 +159,9 @@ form.onsubmit = (ev) => {
   if (editing) events[events.indexOf(editing)] = e;
   else events.push(e);
   editor.close();
-  filter = planet = "";
+  filter = "";
+  planets = [...names.keys()];
+  custom = false;
   view = "Upcoming";
   save();
   render();
@@ -141,9 +178,16 @@ $("#remove").onclick = () => {
 document.addEventListener("click", (e) => {
   if (e.target.hasAttribute("data-close")) e.target.closest("dialog").close();
 });
+$("nav").innerHTML = Object.entries(views)
+  .map(
+    ([label, [icon]]) =>
+      `<button data-view="${label}"><span aria-hidden="true">${icon}</span>${label}</button>`,
+  )
+  .join("");
 $("nav").onclick = (e) => {
-  if (e.target.matches("button")) {
-    view = e.target.textContent;
+  const button = e.target.closest("[data-view]");
+  if (button) {
+    view = button.dataset.view;
     render();
   }
 };
@@ -151,75 +195,170 @@ mode.onchange = () => {
   save();
   render();
 };
+function needsData() {
+  return (
+    !position &&
+    (view === "Space" ||
+      (events.length && view !== "Events" && mode.value === "jpl"))
+  );
+}
+function loadKernel() {
+  if (position) return Promise.resolve();
+  return (loading ??= fetch("de440xy.eph")
+    .then(async (response) => {
+      if (!response.ok) throw Error();
+      position = kernel(await response.arrayBuffer());
+    })
+    .finally(() => {
+      loading = null;
+    }));
+}
 async function load() {
-  if (loading) return;
-  loading = true;
-  say("Loading JPL DE440 · 53.4 MB…");
+  $("#notice").textContent = "Loading JPL DE440 · 53.4 MB";
   try {
-    const response = await fetch("de440xy.eph");
-    if (!response.ok) throw Error();
-    position = kernel(await response.arrayBuffer());
-    say("");
-    render();
+    await loadKernel();
   } catch {
-    say(
-      "Unable to load JPL data. Check your connection or select calendar mode.",
-    );
-    output.innerHTML = '<button id="retry">Retry download</button>';
-    $("#retry").onclick = render;
-  } finally {
-    loading = false;
-  }
-}
-const sorted = (items) => items.sort((a, b) => a.t - b.t);
-function tracks(all = false) {
-  return events
-    .filter((e) => all || !filter || filter === e.id)
-    .flatMap((e) =>
-      names.flatMap((_, p) =>
-        all || planet === "" || +planet === p
-          ? [orbit(e, p, mode.value === "jpl" ? position : null)]
-          : [],
-      ),
-    );
-}
-function range(from, to, all = false) {
-  const rows = [];
-  for (const track of tracks(all)) {
-    let a = track.next(+from);
-    while (a.t < to) {
-      rows.push(a);
-      a = track.at(a.n + 1);
+    if (needsData()) {
+      $("#notice").textContent =
+        "Unable to load JPL data. Check your connection or select Calendar-aligned.";
+      output.innerHTML = '<button id="retry">Retry download</button>';
+      $("#retry").onclick = render;
     }
+    return;
   }
-  return sorted(rows);
+  if (view === "Space" || (mode.value === "jpl" && view !== "Events")) render();
+}
+const activePosition = () => (mode.value === "jpl" ? position : null);
+const visible = () => events.filter((e) => !filter || e.id === filter);
+const activeTracks = () => tracks(visible(), activePosition(), planets);
+// Compare the same ordinal, even when one of the dates is already in the past.
+const example = $("#compareEvent");
+function comparison() {
+  const e = events.find((e) => e.id === example.value);
+  $("#example").hidden = !e;
+  $("#loadExample").hidden = !e || !!position;
+  if (!e) return;
+  const aligned = orbit(e, 2).next(Date.now());
+  const describe = (a) =>
+    `Earth #${a.n} · ${date(a.t)} · ${clock(a.t)} · ${a.basis}`;
+  $("#aligned").textContent = describe(aligned);
+  $("#physical").textContent = position
+    ? describe(orbit(e, 2, position).at(aligned.n))
+    : "";
+  $("#zoneNote").textContent =
+    `Times shown in ${zone}. ${e.time ? "" : "Midnight assumed in " + e.zone + ". "}Historical time zones and future clock times are approximate.`;
+}
+$("#compare").onclick = () => {
+  example.innerHTML = opts(
+    events.map((e) => [e.id, e.title]),
+    filter,
+  );
+  $("#aligned").textContent =
+    $("#physical").textContent =
+    $("#zoneNote").textContent =
+      "";
+  comparison();
+  $("#methods").showModal();
+};
+example.onchange = comparison;
+$("#loadExample").onclick = async () => {
+  $("#loadExample").disabled = true;
+  $("#physical").textContent = "Loading JPL DE440…";
+  try {
+    await loadKernel();
+    comparison();
+    if (view === "Events") render();
+  } catch {
+    $("#physical").textContent =
+      "Unable to load DE440. Check your connection and try again.";
+  } finally {
+    $("#loadExample").disabled = false;
+  }
+};
+function countdown(t) {
+  const minutes = Math.ceil((t - Date.now()) / 60000);
+  if (minutes <= 0) return "Now";
+  const days = Math.floor(minutes / 1440),
+    hours = Math.floor(minutes / 60) % 24;
+  return days
+    ? days + "d " + hours + "h"
+    : hours
+      ? hours + "h " + (minutes % 60) + "m"
+      : minutes + " min";
 }
 function row(a, i) {
-  return `<button class="row" data-row="${i}">${mascot(a.p)}<div><b>${esc(a.e.title)}</b>
+  const progress = a.progress != null;
+  return `<button class="row" data-row="${i}">${mascot(a.p, progress || a.e.kind === "Birthday")}<div>
+ <b style="color:${personColor(a.e.id)}">${dot(a.e)} ${esc(a.e.title)}</b>
  <span class="sub">${names[a.p]} · ${a.e.kind} #${a.n} · ${a.basis}</span>
- ${a.progress != null ? `<progress max="1" value="${a.progress}"></progress>${(100 * a.progress).toFixed(1)}% of orbit` : ""}</div>
- <div class="when">${date(a.t)}<span class="sub">${clock(a.t)} ›</span></div></button>`;
+ ${progress ? `<progress aria-label="Progress" max="1" value="${a.progress}" style="accent-color:${colors[a.p]}"></progress>${(100 * a.progress).toFixed(1)}% ${a.angular ? "of orbit" : "elapsed"}` : ""}</div>
+ <div class="when">${date(a.t)}<span class="sub">${clock(a.t)} ›</span>
+ ${view === "Calendar" ? "" : `<strong>${countdown(a.t)}</strong>`}<span class="share-note">Share card</span></div></button>`;
 }
 function list(items) {
+  const groupSizes = new Map();
+  if (view === "Upcoming") {
+    for (const a of items)
+      groupSizes.set(date(a.t), (groupSizes.get(date(a.t)) ?? 0) + 1);
+  }
   $("#rows").innerHTML =
-    items.map(row).join("") || "<p>No celebrations for this selection.</p>";
+    items
+      .map((a, i) => {
+        const count = groupSizes.get(date(a.t));
+        const heading =
+          count > 1 && (!i || !same(a.t, items[i - 1].t))
+            ? `<h3 class="coincidence">${date(a.t)} · ${count} celebrations</h3>`
+            : "";
+        return heading + row(a, i);
+      })
+      .join("") || "<p>No celebrations for this selection.</p>";
   $("#rows").onclick = (e) => {
     const b = e.target.closest("[data-row]");
     if (b) detail(items[+b.dataset.row]);
   };
 }
+
+function filters() {
+  const value = custom ? "custom" : planets.length === 1 ? planets[0] : "";
+  $("#filters").innerHTML =
+    `<select aria-label="Filter events" id="person">${opts([["", "All events"], ...events.map((e) => [e.id, e.title])], filter)}</select>
+    <select aria-label="Filter planets" id="planet">${opts([["", "All planets"], ...names.map((s, i) => [i, s]), ["custom", custom ? planets.length + " selected" : "Choose several…"]], value)}</select>
+    <span class="sub">Times in ${esc(zone)}</span>
+    ${custom ? `<div id="subset" role="group" aria-label="Planets">${names.map((name, p) => `<button data-p="${p}" aria-pressed="${planets.includes(p)}">${name}</button>`).join("")}</div>` : ""}`;
+  $("#person").onchange = (e) => {
+    filter = e.target.value;
+    render();
+  };
+  $("#planet").onchange = (e) => {
+    const value = e.target.value;
+    custom = value === "custom";
+    if (!custom) planets = value === "" ? [...names.keys()] : [+value];
+    render();
+  };
+  if (custom)
+    $("#subset").onclick = (e) => {
+      if (!e.target.matches("button")) return;
+      const p = +e.target.dataset.p;
+      planets = planets.includes(p)
+        ? planets.filter((x) => x !== p)
+        : [...planets, p].sort();
+      render();
+      $("#subset [data-p='" + p + "']").focus({ preventScroll: true });
+    };
+}
 function render() {
-  $("nav").innerHTML = buttons(views, view);
+  for (const b of $("nav").children)
+    b.setAttribute("aria-pressed", b.dataset.view === view);
+  const [, planet, title, subtitle] = views[view];
+  $(".hero").hidden = view === "Space";
+  $("h1").textContent = title;
+  $("#subtitle").textContent = subtitle;
+  $("#party").innerHTML = mascot(planet);
+  $("#notice").textContent = "";
   $("#filters").innerHTML = "";
   output.innerHTML = "";
-  if (
-    (mode.value === "jpl" || view === "Space") &&
-    !position &&
-    view !== "Events"
-  )
-    return load();
-  if (!loading && $("#notice").textContent.includes("JPL")) say("");
-  if (view === "Space") return space();
+  if (needsData()) return load();
+  if (view === "Space") return space(output, events, position, filter);
   if (!events.length) {
     output.innerHTML =
       '<div class="panel empty"><h2>When is your next birthday on Mars?</h2><p>Start with a birthday or anniversary. Your dates stay in this browser.</p><button class="cta">Add your first event</button></div>';
@@ -227,97 +366,131 @@ function render() {
     return;
   }
   if (view === "Events") {
+    const now = Date.now();
     output.innerHTML =
       "<h2>Saved events</h2>" +
       events
-        .map(
-          (e) =>
-            `<button class="row" data-edit="${e.id}"><div>${esc(e.title)} · ${e.kind}<span class="sub">${e.date} ${e.time || "00:00"} · ${esc(e.zone)}</span></div>Edit</button>`,
-        )
+        .map((e) => {
+          // Offline edits stay available even if the ephemeris has not loaded.
+          const next =
+            mode.value === "jpl" && !position
+              ? null
+              : tracks([e], activePosition())
+                  .map((o) => o.next(now))
+                  .sort((a, b) => a.t - b.t)[0];
+          return `<article class="row"><div><b style="color:${personColor(e.id)}">${dot(e)} ${esc(e.title)}</b> · ${esc(e.kind)}
+        <span class="sub">${e.date} ${e.time || "00:00 (assumed)"} · ${esc(e.zone)}</span>
+        ${next ? `<span class="sub">Next · ${names[next.p]} in ${countdown(next.t)} · ${next.basis}</span>` : ""}
+        <button data-orbits="${esc(e.id)}">View orbits</button> <button data-edit="${esc(e.id)}">Edit</button></div>
+        ${next ? mascot(next.p, e.kind === "Birthday") : ""}</article>`;
+        })
         .join("");
     output
-      .querySelectorAll("button")
+      .querySelectorAll("[data-edit]")
       .forEach((b) => (b.onclick = () => edit(b.dataset.edit)));
+    output.querySelectorAll("[data-orbits]").forEach(
+      (b) =>
+        (b.onclick = () => {
+          filter = b.dataset.orbits;
+          planets = [...names.keys()];
+          custom = false;
+          view = "Progress";
+          render();
+        }),
+    );
     return;
   }
-  $("#filters").innerHTML =
-    `<select aria-label="Filter events" id="person">${opts([["", "All events"], ...events.map((e) => [e.id, e.title])], filter)}</select>
- <select aria-label="Filter planets" id="planet">${opts([["", "All planets"], ...names.map((s, i) => [i, s])], planet)}</select>
- <span class="sub">Times in ${esc(zone)}</span>`;
-  $("#person").onchange = (e) => {
-    filter = e.target.value;
-    render();
-  };
-  $("#planet").onchange = (e) => {
-    planet = e.target.value;
-    render();
-  };
+  filters();
   if (view === "Calendar") return calendar();
+  timeline();
+}
+function timeline() {
   const now = Date.now(),
-    progress = view === "Progress";
-  output.innerHTML = `<h2>${progress ? "Orbit progress" : "Next celebration on each planet"}</h2><div id="rows"></div>`;
-  const upcoming = sorted(
-    tracks().map((o) => (progress ? o.progress(now) : o.next(now))),
-  );
-  if (!progress) {
-    const midnight = new Date(now);
-    midnight.setHours(0, 0, 0, 0);
-    const today = range(midnight, now);
-    if (today.length)
-      output.querySelector("h2").textContent = "Today and coming up";
-    list([...today, ...upcoming]);
-  } else list(upcoming);
+    end = yearEnd(now),
+    orbits = activeTracks(),
+    upcoming = between(orbits, now, end);
+  if (view === "Upcoming") {
+    output.innerHTML = `<div class="bar"><h2>Next 12 months</h2><span class="sub">${upcoming.length} celebrations</span></div><div id="rows"></div>`;
+    return list(upcoming);
+  }
+  // One mark for every occurrence, including repeated Mercury returns.
+  const frequency = planets
+    .map((p) => {
+      const marks = upcoming.filter((a) => a.p === p);
+      return `<div class="frequency"><span>${names[p]}</span><div>${marks.map((a) => `<i title="${esc(a.e.title)} · ${date(a.t)}" style="background:${colors[p]};left:${(100 * (a.t - now)) / (end - now)}%"></i>`).join("")}</div><b>${marks.length}</b></div>`;
+    })
+    .join("");
+  output.innerHTML = `<div class="panel"><h2>Orbit tracker</h2><p class="sub">Every dot is a celebration in the next 12 months.</p>${frequency}<div class="bar sub"><span>Now</span><span>${date(end)}</span></div></div><div id="rows"></div>`;
+  list(orbits.map((o) => o.progress(now)));
 }
 function calendar() {
   const y = month.getFullYear(),
     m = month.getMonth(),
-    end = new Date(y, m + 1, 1);
-  const items = range(month, end);
+    end = localDate(y, m + 1, 1);
+  const items = between(activeTracks(), month, end);
   let cells =
     "Sun Mon Tue Wed Thu Fri Sat"
       .split(" ")
       .map((d) => "<small>" + d + "</small>")
       .join("") + "<div></div>".repeat(month.getDay());
-  for (let i = 1; i <= new Date(y, m + 1, 0).getDate(); i++) {
-    const t = new Date(y, m, i),
-      group = items.filter((a) => same(a.t, t));
-    cells += `<button data-day="${i}" aria-label="${date(t)}, ${group.length} celebrations" class="${same(t, Date.now()) ? "today" : ""} ${same(t, selected) ? "selected" : ""}">${i}<span class="dots">${group
+  for (let i = 1; i <= localDate(y, m + 1, 0).getDate(); i++) {
+    const t = localDate(y, m, i);
+    if (t.getDate() !== i) {
+      cells += `<button disabled title="This date was skipped in this time zone">${i}</button>`;
+      continue;
+    }
+    const group = items.filter((a) => same(a.t, t));
+    cells += `<button data-day="${i}" aria-label="${date(t)}, ${group.length} celebration${group.length === 1 ? "" : "s"}" aria-pressed="${same(t, selected)}" class="${group.length ? "has" : ""} ${same(t, Date.now()) ? "today" : ""} ${same(t, selected) ? "selected" : ""}">${i}<span class="dots"><span>${group
       .slice(0, 3)
-      .map((a) => `<i style="background:${colors[a.p]}"></i>`)
+      .map((a) => dot(a.e))
       .join(
         "",
-      )}${group.length > 3 ? "+" + (group.length - 3) : ""}</span></button>`;
+      )}</span>${group.length > 3 ? "+" + (group.length - 3) : ""}</span></button>`;
   }
-  output.innerHTML = `<div class="panel"><div class="bar"><button id="prev" aria-label="Previous month">‹</button><h2>${fmt(month, { month: "long", year: "numeric" })}</h2><button id="next" aria-label="Next month">›</button></div><label class="line">Jump to month <input id="jump" type="month" min="0100-01" max="9999-12" value="${String(y).padStart(4, "0")}-${String(m + 1).padStart(2, "0")}"></label><div class="grid">${cells}</div></div>
- <div class="bar"><h2 id="count"></h2><button id="today">Today</button></div><div id="rows"></div>`;
+  output.innerHTML = `<div class="calendar-layout"><div class="panel"><div class="bar"><button id="prev" aria-label="Previous month">‹</button><h2>${monthLabel(month)}</h2><button id="next" aria-label="Next month">›</button></div><form id="monthForm" class="line"><label for="jump">Jump to month</label><input id="jump" aria-label="Jump to month, YYYY-MM" placeholder="YYYY-MM" type="month" required min="0001-01" max="9999-12" value="${String(y).padStart(4, "0")}-${String(m + 1).padStart(2, "0")}"><button>Go</button></form><div class="grid">${cells}</div></div>
+ <div><div class="bar"><h2 id="count"></h2><button id="today">Today</button></div><div id="rows"></div></div></div>`;
   const change = (d) => {
-    month = new Date(y, m + d, 1);
+    month = localDate(y, m + d, 1);
     selected = month;
     calendar();
   };
-  $("#jump").onchange = (e) => {
-    const v = e.target.value;
-    if (!/^\d{4}-\d\d$/.test(v) || !e.target.validity.valid) return;
-    month = new Date(+v.slice(0, 4), +v.slice(5) - 1, 1);
+  $("#monthForm").onsubmit = (e) => {
+    e.preventDefault();
+    const v = $("#jump").value;
+    if (!validDate(v + "-01")) {
+      $("#jump").setCustomValidity("Enter a year and month such as 1776-07.");
+      $("#jump").reportValidity();
+      return;
+    }
+    month = localDate(+v.slice(0, 4), +v.slice(5) - 1, 1);
     selected = month;
     calendar();
   };
+  $("#jump").oninput = (e) => e.target.setCustomValidity("");
+  $("#prev").disabled = y === 1 && m === 0;
+  $("#next").disabled = y === 9999 && m === 11;
   $("#prev").onclick = () => change(-1);
   $("#next").onclick = () => change(1);
   $("#today").onclick = () => {
     selected = new Date();
-    month = new Date(selected.getFullYear(), selected.getMonth(), 1);
+    month = localDate(selected.getFullYear(), selected.getMonth(), 1);
     calendar();
   };
   $(".grid").onclick = (e) => {
     const b = e.target.closest("button");
     if (b) {
-      selected = new Date(y, m, +b.dataset.day);
+      selected = localDate(y, m, +b.dataset.day);
       calendar();
+      $(`[data-day="${selected.getDate()}"]`).focus({ preventScroll: true });
     }
   };
   const group = items.filter((a) => same(a.t, selected));
-  $("#count").textContent = date(selected) + " · " + group.length;
+  $("#count").textContent =
+    date(selected) +
+    " · " +
+    group.length +
+    " celebration" +
+    (group.length === 1 ? "" : "s");
   list(group);
 }
 function download(blob, name) {
@@ -353,191 +526,137 @@ function exportEvent(a) {
     "",
   ];
   download(
-    new Blob([lines.join("\r\n")], { type: "text/calendar" }),
+    new Blob([lines.map(foldLine).join("\r\n")], { type: "text/calendar" }),
     "orbital.ics",
   );
 }
+
+// RFC 5545 uses 75 octets per content line, including continuation spaces.
+function foldLine(line) {
+  const utf8 = new TextEncoder();
+  let result = "",
+    length = 0;
+  for (const ch of line) {
+    const size = utf8.encode(ch).length;
+    if (length + size > 75) {
+      result += "\r\n ";
+      length = 1;
+    }
+    result += ch;
+    length += size;
+  }
+  return result;
+}
+
+const releases = "https://github.com/levgrav/orbital/releases";
 function detail(a) {
-  const lo = new Date(a.t);
-  lo.setHours(0, 0, 0, 0);
-  const hi = new Date(lo);
-  hi.setDate(hi.getDate() + 1);
-  const others = range(lo, hi, true).filter(
-    (x) => x.p !== a.p || x.e.id !== a.e.id,
-  );
+  const entries = choices(a, tracks(events, activePosition())).map(milestone);
   info.innerHTML = `<div class="bar"><small>${a.basis} · ${a.e.kind}</small><button data-close aria-label="Close">×</button></div>
- <h2>${esc(a.e.title)}</h2><p>${names[a.p]} #${a.n} · ${date(a.t)} · ${clock(a.t)} ${esc(zone)}</p>
- <p>Original event · ${a.e.date} ${a.e.time || "00:00"} ${esc(a.e.zone)}</p>
- <div class="line"><button id="edit">Edit event</button><button id="ics">Export calendar (.ics)</button></div>
- ${others.length ? '<label><input type="checkbox" style="width:auto;display:inline" id="joint"> Include ' + others.length + " others on this day</label>" : ""}
- <canvas width="900" aria-label="Celebration card preview"></canvas>
- <div class="line"><button id="png" class="cta">Download PNG</button><button id="share">Share card</button></div>
- <p class="sub">Only names, planets, celebration numbers and the celebration date appear on the card.</p>`;
+   <h2>${esc(a.e.title)}</h2><p>${entries[0].label} · ${date(a.t)} · ${clock(a.t)} ${esc(zone)}</p>
+   <p class="sub">Original event · ${a.e.date} ${a.e.time || "00:00 (assumed)"} ${esc(a.e.zone)}</p>
+   <div class="line"><button id="edit">Edit event</button><button id="ics">Export calendar (.ics)</button></div>
+   <div class="composer">
+    <div><h2>Share card</h2>
+      <p class="sub">Changes here only affect the card.</p>
+      <div id="recipients">${entries
+        .map(
+          (item, i) => `
+        ${i ? `<label class="check"><input type="checkbox" data-extra="${i}">${mascot(item.p)}<span>${esc(item.name)} · ${item.label}</span></label>` : ""}
+        <label ${i ? "hidden" : ""}>Name · ${item.label}<input maxlength="96" data-name="${i}" value="${esc(item.name)}"></label>`,
+        )
+        .join("")}</div>
+      <label>Message on the card<textarea rows="2" maxlength="240" id="message">Wishing you a whole universe of joy!</textarea></label>
+      <label class="check"><input type="checkbox" id="include"> Include the app link in share text</label>
+      <p class="sub" id="linkText" hidden>Share text · <a href="${releases}">${releases}</a></p>
+    </div>
+    <div class="card-preview"><canvas role="img"></canvas><p role="alert" id="problem"></p>
+      <div class="line"><button id="share" class="cta">Share card</button><button id="png">Download PNG</button></div>
+      <p class="sub" id="delivery" role="status">The PNG contains only the preview. Some apps discard share text.</p>
+    </div>
+   </div>`;
   $("#edit").onclick = () => {
     info.close();
     edit(a.e.id);
   };
   $("#ics").onclick = () => exportEvent(a);
-  const canvas = $("canvas"),
-    ctx = canvas.getContext("2d");
-  async function draw() {
-    const items = $("#joint")?.checked ? [a, ...others] : [a];
-    $("#png").disabled = $("#share").disabled = true;
-    const pictures = await Promise.all(
-      items.map(async (x) => {
-        const image = new Image();
-        image.src =
-          "data:image/svg+xml;charset=utf-8," +
-          encodeURIComponent(
-            mascot(x.p).replace(
-              "<svg ",
-              '<svg xmlns="http://www.w3.org/2000/svg" width="110" height="118" ',
-            ),
-          );
-        await image.decode();
-        return image;
-      }),
-    );
-    canvas.height = 340 + items.length * 165;
-    ctx.fillStyle = "#15132a";
-    ctx.fillRect(0, 0, 900, canvas.height);
-    ctx.fillStyle = "#ffc0a8";
-    ctx.font = "bold 36px system-ui";
-    ctx.fillText("✦  ORBITAL", 48, 72);
-    ctx.font = "bold 56px system-ui";
-    ctx.fillText(date(a.t), 48, 160);
-    items.forEach((x, i) => {
-      const top = 205 + i * 165;
-      ctx.drawImage(pictures[i], 36, top, 140, 150);
-      ctx.fillStyle = "#fff5dd";
-      ctx.font = "bold 44px system-ui";
-      ctx.fillText(x.e.title, 205, top + 66, 650);
-      ctx.fillStyle = colors[x.p];
-      ctx.font = "34px system-ui";
-      ctx.fillText(names[x.p] + " " + x.e.kind + " #" + x.n, 205, top + 120);
-    });
-    ctx.fillStyle = "#c3b5ff";
-    ctx.font = "30px system-ui";
-    ctx.fillText(
-      "One birthday. Eight planets. Endless reasons for cake.",
-      48,
-      canvas.height - 48,
-      810,
-    );
-    if (canvas.isConnected) $("#png").disabled = $("#share").disabled = false;
+  if (new Date(a.t + 3600000).getUTCFullYear() > 9999) {
+    $("#ics").disabled = true;
+    $("#ics").textContent = "Calendar export ends at 9999";
   }
-  draw();
-  if ($("#joint")) $("#joint").onchange = draw;
-  const blob = () => new Promise((resolve) => canvas.toBlob(resolve));
-  $("#png").onclick = async () => download(await blob(), "orbital.png");
-  $("#share").onclick = async () => {
-    const file = new File([await blob()], "orbital.png", { type: "image/png" });
+  const canvas = $("#info canvas"),
+    share = $("#share"),
+    png = $("#png"),
+    include = $("#include");
+  const fields = [...info.querySelectorAll("[data-name]")];
+  function draw() {
+    const items = [];
+    fields.forEach((field, i) => {
+      const checked = !i || $('[data-extra="' + i + '"]').checked;
+      field.parentElement.hidden = !checked;
+      if (checked) items.push({ ...entries[i], name: field.value.trim() });
+    });
+    const message = $("#message").value.trim();
+    $("#linkText").hidden = !include.checked;
+    $("#problem").textContent = "";
     try {
-      if (navigator.canShare?.({ files: [file] }))
-        await navigator.share({ files: [file] });
-      else download(file, file.name);
+      drawCard(canvas, items, message);
+      canvas.setAttribute(
+        "aria-label",
+        items.map((x) => x.name + ", " + x.label).join(". ") + ". " + message,
+      );
+      canvas.hidden = share.disabled = png.disabled = false;
     } catch (e) {
-      if (e.name !== "AbortError") download(file, file.name);
+      canvas.hidden = share.disabled = png.disabled = true;
+      $("#problem").textContent = e.message;
     }
-  };
-  info.showModal();
-}
-let spaceTime = "",
-  focus = 2;
-function space() {
-  output.innerHTML = `<div class="panel"><div class="bar"><h2>Solar system</h2>
- <select id="scale" aria-label="Distance scale">${opts(
-   [
-     ["0", "Schematic"],
-     ["1", "To scale"],
-   ],
-   +scale,
- )}</select></div>
- <div class="line"><input aria-label="Map date UTC" type="date" id="mapdate" min="1550-01-01" max="2650-01-19" value="${spaceTime}">
- <button id="now">Now</button><button aria-label="Zoom out" id="minus">−</button><button aria-label="Zoom in" id="plus">＋</button>
- <select id="focus" aria-label="Focus planet">${opts(
-   names.map((n, i) => [i, n]),
-   focus,
- )}</select></div>
- <p id="distance"></p><div class="space"></div>
- <p class="sub">JPL DE440 · J2000 ecliptic plane. Select a planet or zoom and scroll. Schematic spacing separates planets. To scale uses actual projected distances. Circles mark current radii, not trajectories. Symbols are enlarged.</p></div>`;
-  const t = spaceTime ? Date.parse(spaceTime + "T12:00Z") : Date.now();
-  const points = names.map((_, p) => position(p, t));
-  const box = $(".space");
-  function paint() {
-    if (!points[0]) {
-      $("#distance").textContent = "Choose a date in the supported range.";
-      return;
-    }
-    const size = Math.min(box.clientWidth, 650) * zoom;
-    box.style.height = Math.min(box.clientWidth, 650) + "px";
-    const coords = points.map(({ x, y }, p) => {
-      const r = Math.hypot(x, y),
-        au = r / 149597870.7;
-      const radius = (scale ? au / 32 : (p + 1) / 8) * size * 0.435;
-      return {
-        au,
-        radius,
-        x: size / 2 + (x / r) * radius,
-        y: size / 2 - (y / r) * radius,
-      };
-    });
-    $("#distance").textContent =
-      names[focus] +
-      " · " +
-      coords[focus].au.toFixed(3) +
-      " AU from the Sun · " +
-      (spaceTime ? "12:00 UTC" : "now") +
-      " · " +
-      zoom +
-      "×";
-    box.innerHTML = `<svg width="${size}" height="${size}" style="width:${size}px;min-width:0;min-height:0;margin:auto">
- ${coords.map((v) => `<circle cx="50%" cy="50%" r="${v.radius}" stroke="#494369" fill="none"/>`).join("")}
- <circle cx="50%" cy="50%" r="9" fill="#ffc96d"/>
- ${coords.map((v, p) => `<g data-planet="${p}" transform="translate(${v.x} ${v.y})"><circle r="11" fill="transparent" stroke="${p === focus ? "white" : "none"}"/><circle r="7" fill="${colors[p]}"/><title>${names[p]}</title></g>`).join("")}
- </svg>`;
-    box.scrollLeft = coords[focus].x - box.clientWidth / 2;
-    box.scrollTop = coords[focus].y - box.clientHeight / 2;
   }
-  $("#mapdate").onchange = (e) => {
-    if (e.target.validity.valid) {
-      spaceTime = e.target.value;
-      space();
-    }
-  };
-  $("#now").onclick = () => {
-    spaceTime = "";
-    space();
-  };
-  $("#focus").onchange = (e) => {
-    focus = +e.target.value;
-    paint();
-  };
-  box.onclick = (e) => {
-    const g = e.target.closest("g");
-    if (g) {
-      focus = +g.dataset.planet;
-      $("#focus").value = focus;
-      paint();
-    }
-  };
-  $("#scale").onchange = (e) => {
-    scale = !!+e.target.value;
-    zoom = 1;
-    paint();
-  };
-  $("#plus").onclick = () => {
-    zoom = Math.min(32, zoom * 2);
-    paint();
-  };
-  $("#minus").onclick = () => {
-    zoom = Math.max(1, zoom / 2);
-    paint();
-  };
-  paint();
+  info.oninput = draw;
+  draw();
+  // Snapshot the exact preview and optional text together on the user's gesture.
+  function exportCard(send) {
+    const text = include.checked ? releases : null;
+    const delivery = $("#delivery");
+    canvas.toBlob(async (blob) => {
+      if (!blob) {
+        delivery.textContent = "Unable to create PNG. Try a smaller card.";
+        return;
+      }
+      if (send) {
+        const file = new File([blob], "orbital.png", { type: "image/png" });
+        const payload = { files: [file], ...(text ? { text } : {}) };
+        try {
+          if (navigator.canShare?.(payload)) {
+            await navigator.share(payload);
+            return;
+          }
+        } catch (e) {
+          if (e.name === "AbortError") return;
+        }
+        delivery.textContent =
+          "Sharing unavailable. Downloading the PNG." +
+          (text ? " Copy the link above separately." : "");
+      }
+      download(blob, "orbital.png");
+    });
+  }
+  png.onclick = () => exportCard(false);
+  share.onclick = () => exportCard(true);
+  info.showModal();
+  info.scrollTop = 0;
 }
+info.onclose = () => {
+  info.oninput = null;
+  info.replaceChildren();
+};
 render();
 setInterval(() => {
-  if (!info.open && !editor.open && ["Upcoming", "Progress"].includes(view))
-    render();
+  if (
+    !info.open &&
+    !editor.open &&
+    !needsData() &&
+    events.length &&
+    ["Upcoming", "Progress"].includes(view) &&
+    !output.contains(document.activeElement)
+  )
+    timeline();
 }, 60000);

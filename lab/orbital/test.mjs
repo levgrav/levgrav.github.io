@@ -1,5 +1,18 @@
 import assert from "node:assert/strict";
 import { readFileSync as read } from "node:fs";
+import {
+  yearEnd,
+  localDate,
+  dayBounds,
+  choices,
+  tracks,
+  between,
+  personColor,
+  library,
+  validDate,
+} from "./model.mjs";
+import { solarTracks } from "./space.mjs";
+import { milestone } from "./card.mjs";
 import { orbit, kernel } from "./core.mjs";
 const data = read("de440xy.eph");
 const pos = kernel(
@@ -51,3 +64,132 @@ assert.equal(
   Date.parse("2021-03-14T07:30Z"),
 );
 console.log("Android baseline, DE440, historical, leap and DST tests passed");
+
+// Generated from Android v0.6.2 Recurrences with the real Kotlin calculators.
+// Each row checks an independent event, planet and method at the same instant.
+const now = Date.parse("2026-12-01T16:00:00Z");
+const cases = rows("android-boundaries.csv").slice(1);
+assert.equal(cases.length, 31 * 8 * 2);
+for (const [
+  date,
+  time,
+  zone,
+  method,
+  planet,
+  start,
+  n,
+  t,
+  previous,
+  fraction,
+  basis,
+  first,
+] of cases) {
+  const event = { date, time: time === "-" ? "" : time, zone };
+  const track = orbit(event, +planet, method === "jpl" ? pos : null);
+  const actual = track.progress(now);
+  const label = [date, time, zone, method, planet].join(" ");
+  assert.equal(track.start, +start, label);
+  assert.equal(track.at(1).t, +first, label);
+  assert.equal(actual.n, +n, label);
+  assert.equal(actual.t, +t, label);
+  assert.equal(actual.prev, +previous, label);
+  assert(Math.abs(actual.progress - fraction) < 1e-12, label);
+  assert(actual.basis.toUpperCase().startsWith(basis), label);
+  assert.equal(track.next(actual.t).n, actual.n, label);
+  assert.equal(track.next(actual.t + 1).n, actual.n + 1, label);
+}
+assert.throws(() => orbit(e, 2).at(0), RangeError);
+assert.equal(localDate(1, 0, 1).getFullYear(), 1);
+assert.equal(localDate(99, 11, 31).getFullYear(), 99);
+assert.equal(localDate(4, 2, 0).getDate(), 29);
+assert.equal(new Date(yearEnd(localDate(2024, 1, 29))).getDate(), 28);
+assert(
+  validDate("0001-01-01") &&
+    validDate("1776-07-04") &&
+    !validDate("0000-01-01") &&
+    !validDate("1900-02-29"),
+);
+const group = ["a", "g", "b", "c", "d"].map((id, i) => ({
+  id,
+  title: "Guest " + i,
+  date: "2025-12-08",
+  zone: "America/Chicago",
+  time: "12:00",
+  kind: i === 0 ? "Birthday" : "Anniversary",
+}));
+assert.equal(personColor("a"), personColor("g"));
+assert.notEqual(personColor("a"), personColor("b"));
+const saved = JSON.stringify({ mode: "calendar", events: group });
+assert.deepEqual(library(saved).events, group);
+assert.throws(() => library(saved.replace("2025-12-08", "2025-02-29")));
+assert.throws(() => library(saved.replace("America/Chicago", "bad-zone")));
+assert.throws(() => library(saved.replace("Birthday", "<div>")));
+assert.throws(() => library(saved.replace('"g"', '"a"')));
+const all = tracks(group),
+  visible = tracks(group.slice(0, 1), null, [2]);
+const at = Date.parse("2026-12-08T18:00:00Z");
+const [primary] = between(visible, at, at + 1);
+assert.equal(between(visible, at - 1000, at).length, 0);
+assert.equal(choices(primary, all).length, 5);
+assert.equal(choices(primary, visible).length, 1);
+assert.deepEqual(
+  choices(primary, all).map((x) => x.e.id),
+  ["a", "g", "b", "c", "d"],
+);
+const upcoming = between(tracks([group[0]]), now, yearEnd(now));
+assert.equal(upcoming.filter((a) => a.p === 0).length, 4);
+assert.equal(upcoming.filter((a) => a.p === 7).length, 0);
+assert.notEqual(tracks(group, pos)[0], all[0]);
+assert.equal(tracks(group)[0], all[0]);
+assert.equal(
+  milestone({ ...primary, n: 11, p: 3 }).label,
+  "11th Mars birthday",
+);
+const second = milestone({ ...primary, n: 21, e: group[1] });
+assert.equal(second.label, "21st Earth anniversary");
+assert.deepEqual(Object.keys(second).sort(), [
+  "label",
+  "name",
+  "occasion",
+  "ordinal",
+  "p",
+]);
+const orbits = solarTracks(e, now, pos);
+for (const track of orbits) {
+  assert.equal(track.points.length, 161);
+  assert.equal(track.traveled.length, 101);
+  assert.deepEqual(track.traveled.at(-1), track.current);
+  assert.deepEqual(track.origin, pos(track.p, orbit(e, track.p).start));
+}
+const ancient = { ...e, date: "1492-10-12" };
+assert(
+  solarTracks(ancient, now, pos).every(
+    (t) => !t.origin && !t.traveled.length && t.current,
+  ),
+);
+assert(
+  solarTracks(ancient, orbit(ancient, 2).start, pos).every(
+    (t) => !t.current && !t.points.length,
+  ),
+);
+assert(pos(0, Date.parse("2650-01-20")));
+assert.equal(pos(0, Date.parse("2650-01-20") + 1), null);
+assert.equal(pos(0, Date.parse("1550-01-01") - 1), null);
+const oldTZ = process.env.TZ;
+try {
+  for (const [zone, date, hours] of [
+    ["America/New_York", "2026-03-08", 23],
+    ["America/New_York", "2026-11-01", 25],
+    ["America/Sao_Paulo", "2018-11-04", 23],
+  ]) {
+    process.env.TZ = zone;
+    const [lo, hi] = dayBounds(Date.parse(date + "T12:00:00Z"));
+    assert.equal((hi - lo) / 3600000, hours);
+  }
+} finally {
+  if (oldTZ === undefined) delete process.env.TZ;
+  else process.env.TZ = oldTZ;
+}
+console.log(
+  cases.length + " Android boundary comparisons and web behavior tests passed",
+);

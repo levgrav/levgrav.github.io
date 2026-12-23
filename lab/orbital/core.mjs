@@ -79,6 +79,8 @@ export function orbit(e, p, position) {
     return hi;
   }
   function at(n) {
+    if (!Number.isSafeInteger(n) || n < 1)
+      throw RangeError("Expected a positive anniversary number");
     if (cache.has(n)) return cache.get(n);
     let t,
       basis = "Calendar";
@@ -106,11 +108,12 @@ export function orbit(e, p, position) {
   function progress(now) {
     const item = next(now + 1);
     const prev = item.n === 1 ? start : at(item.n - 1).t;
+    const angle = now <= prev ? null : fraction(now);
     return {
       ...item,
+      angular: angle !== null || (now === prev && item.basis === "JPL DE440"),
       prev,
-      progress:
-        now <= prev ? 0 : (fraction(now) ?? (now - prev) / (item.t - prev)),
+      progress: now <= prev ? 0 : (angle ?? (now - prev) / (item.t - prev)),
     };
   }
   return { start, at, next, progress };

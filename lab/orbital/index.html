@@ -5,58 +5,73 @@
     <meta name="viewport" content="width=device-width,initial-scale=1" />
     <meta name="theme-color" content="#15132a" />
     <title>Orbital · Planetary celebrations</title>
+    <link rel="icon" href="saturn.svg" type="image/svg+xml" />
     <link rel="stylesheet" href="app.css" />
     <script type="module" src="app.mjs"></script>
   </head>
   <body>
     <header>
-      <a href="../index.html">← Lab</a><strong>✦ &nbsp; Orbital</strong
+      <a href="../index.html">← Lab</a
+      ><strong
+        ><img src="saturn.svg" width="42" height="42" alt="" />Orbital</strong
       ><button id="add" class="cta">＋ Add event</button>
     </header>
     <main>
       <div class="hero">
         <div>
-          <small>PLANETARY CALENDAR</small>
-          <h1>
-            One birthday.<br />Eight planets.<br /><em
-              >Endless reasons for cake.</em
-            >
-          </h1>
+          <h1>The universe is celebrating!</h1>
+          <p id="subtitle">
+            One birthday. Eight planets. Endless reasons for cake.
+          </p>
         </div>
         <div id="party"></div>
       </div>
       <div class="bar">
         <nav aria-label="Views"></nav>
-        <select aria-label="Calculation method" id="mode">
-          <option value="calendar">Calendar-aligned</option>
-          <option value="jpl">Astronomical · JPL</option>
-        </select>
+        <div class="method">
+          <select aria-label="Calculation method" id="mode">
+            <option value="calendar">Calendar-aligned</option>
+            <option value="jpl">Astronomical (JPL)</option></select
+          ><button id="compare">Compare</button>
+        </div>
       </div>
+      <div id="storage" role="alert"></div>
       <div id="notice" role="status"></div>
       <div id="filters" class="bar"></div>
       <div id="view"></div>
-      <p class="sub">Orbital Web &middot; Android reference v0.6.2 &middot; <a href="https://github.com/levgrav/levgrav.github.io/blob/main/lab/orbital/README.md">Version notes</a></p>
+      <p class="sub">
+        Orbital Web &middot; v0.6.2-web.1 &middot; Android v0.6.2 &middot;
+        <a
+          href="https://github.com/levgrav/levgrav.github.io/blob/main/lab/orbital/README.md"
+          >Version notes</a
+        >
+      </p>
       <details>
         <summary>How dates, privacy and reminders work</summary>
         <p>
           Dates use Gregorian rules. A blank time means midnight in the event
           zone. Results appear in your device zone. Historical offsets can be
-          approximate. Calendar mode interpolates between yearly anniversaries,
-          with February 29 moving to February 28 in common years.
+          approximate. Calendar alignment is a convention. It interpolates
+          between yearly anniversaries, with February 29 moving to February 28
+          in common years.
         </p>
         <p>
-          Astronomical mode and Space load 53.4 MB on first use. Orbital uses
-          JPL DE440 projected onto the J2000 ecliptic to calculate returns to
-          the original heliocentric longitude. Coverage runs from January 1,
-          1550 to January 20, 2650 UTC. Outside that range or without a
-          crossing, results use labeled mean-period estimates. Historical time
-          conversion and future leap seconds introduce uncertainty.
+          Astronomical mode, comparison results and Space load 53.4 MB on first
+          use. Orbital uses JPL DE440 projected onto the J2000 ecliptic to
+          calculate returns to the original heliocentric longitude. Positions
+          use planetary system barycenters, except for Earth’s center. Coverage
+          runs from January 1, 1550 to January 20, 2650 UTC. Outside that range
+          or without a crossing, results use labeled mean-period estimates.
+          Historical time conversion and future leap seconds introduce
+          uncertainty.
         </p>
         <p>
-          Events stay in this browser on this device. Clearing site data removes
-          them. Card sharing and calendar exports happen only when you choose
-          them. Import an exported event into your calendar for a one-day alert
-          if supported. Orbital does not send background notifications.
+          Events are stored locally in this browser on this device. Other pages
+          on the same site share browser storage. There is no sync or guaranteed
+          offline access. Clearing site data removes them. Card sharing and
+          calendar exports happen only when you choose them. Import an exported
+          event into your calendar for a one-day alert if supported. Orbital
+          does not send background notifications.
         </p>
         <a href="https://github.com/levgrav/orbital"
           >Android source and data credits</a
@@ -84,14 +99,16 @@
           </select></label
         >
         <label
-          >Original date · YYYY-MM-DD<input
+          >Original date · YYYY-MM-DD, years 0001–9999<input
             required
             name="date"
             placeholder="1776-07-04"
             maxlength="10"
             inputmode="numeric"
         /></label>
-        <label>Time (optional)<input type="time" name="time" /></label>
+        <label
+          >Time (optional, defaults to midnight)<input type="time" name="time"
+        /></label>
         <label
           >Time zone<input
             name="zone"
@@ -106,6 +123,32 @@
         </div>
       </form>
     </dialog>
-    <dialog id="info"></dialog>
+    <dialog id="info" aria-label="Celebration and share card"></dialog>
+    <dialog id="methods" aria-label="Compare calculations">
+      <div class="bar">
+        <h2>Compare calculations</h2>
+        <button data-close aria-label="Close">×</button>
+      </div>
+      <label id="example"
+        >Earth anniversary for
+        <select id="compareEvent"></select
+      ></label>
+      <h3>Calendar-aligned</h3>
+      <p>
+        Every planet’s year is scaled between civil anniversaries in the
+        original time zone. Earth keeps the original date and time, with
+        February 29 moving to February 28 in common years.
+      </p>
+      <p id="aligned"></p>
+      <h3>Astronomical (JPL)</h3>
+      <p>
+        Every planet returns to its original direction from the Sun. Earth can
+        land on a different date. Outside DE440 coverage, Orbital uses a
+        mean-period estimate.
+      </p>
+      <p id="physical" role="status"></p>
+      <button id="loadExample">Load comparison · 53.4 MB</button>
+      <p id="zoneNote" class="sub"></p>
+    </dialog>
   </body>
 </html>
