@@ -1,0 +1,110 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width,initial-scale=1" />
+    <meta name="theme-color" content="#15132a" />
+    <title>Orbital · Planetary celebrations</title>
+    <link rel="stylesheet" href="app.css" />
+    <script type="module" src="app.mjs"></script>
+  </head>
+  <body>
+    <header>
+      <a href="../index.html">← Lab</a><strong>✦ &nbsp; Orbital</strong
+      ><button id="add" class="cta">＋ Add event</button>
+    </header>
+    <main>
+      <div class="hero">
+        <div>
+          <small>PLANETARY CALENDAR</small>
+          <h1>
+            One birthday.<br />Eight planets.<br /><em
+              >Endless reasons for cake.</em
+            >
+          </h1>
+        </div>
+        <div id="party"></div>
+      </div>
+      <div class="bar">
+        <nav aria-label="Views"></nav>
+        <select aria-label="Calculation method" id="mode">
+          <option value="calendar">Calendar-aligned</option>
+          <option value="jpl">Astronomical · JPL</option>
+        </select>
+      </div>
+      <div id="notice" role="status"></div>
+      <div id="filters" class="bar"></div>
+      <div id="view"></div>
+      <details>
+        <summary>How dates, privacy and reminders work</summary>
+        <p>
+          Dates use Gregorian rules. A blank time means midnight in the event
+          zone. Results appear in your device zone. Historical offsets can be
+          approximate. Calendar mode interpolates between yearly anniversaries,
+          with February 29 moving to February 28 in common years.
+        </p>
+        <p>
+          Astronomical mode and Space load 53.4 MB on first use. Orbital uses
+          JPL DE440 projected onto the J2000 ecliptic to calculate returns to
+          the original heliocentric longitude. Coverage runs from January 1,
+          1550 to January 20, 2650 UTC. Outside that range or without a
+          crossing, results use labeled mean-period estimates. Historical time
+          conversion and future leap seconds introduce uncertainty.
+        </p>
+        <p>
+          Events stay in this browser on this device. Clearing site data removes
+          them. Card sharing and calendar exports happen only when you choose
+          them. Import an exported event into your calendar for a one-day alert
+          if supported. Orbital does not send background notifications.
+        </p>
+        <a href="https://github.com/levgrav/orbital"
+          >Android source and data credits</a
+        >
+      </details>
+    </main>
+    <dialog id="editor">
+      <form method="dialog" id="entry">
+        <div class="bar">
+          <h2 id="heading">Add event</h2>
+          <button type="button" data-close aria-label="Close">×</button>
+        </div>
+        <label
+          >Name or occasion<input
+            required
+            maxlength="48"
+            name="title"
+            placeholder="e.g. Luna"
+        /></label>
+        <label
+          >Type<select name="kind">
+            <option>Birthday</option>
+            <option>Anniversary</option>
+            <option>Other event</option>
+          </select></label
+        >
+        <label
+          >Original date · YYYY-MM-DD<input
+            required
+            name="date"
+            placeholder="1776-07-04"
+            maxlength="10"
+            inputmode="numeric"
+        /></label>
+        <label>Time (optional)<input type="time" name="time" /></label>
+        <label
+          >Time zone<input
+            name="zone"
+            list="zones"
+            required
+            autocomplete="off" /></label
+        ><datalist id="zones"></datalist>
+        <p id="error" role="alert"></p>
+        <div class="bar">
+          <button class="cta">Save event</button
+          ><button type="button" id="remove">Delete</button>
+        </div>
+      </form>
+    </dialog>
+    <dialog id="info"></dialog>
+  </body>
+</html>
