@@ -113,7 +113,9 @@ const bytes = (b) => crypto.createHash("sha256").update(b).digest("hex");
     const names = ["Ari", "Bea", "Cora", "Drew", "Ellis"];
     await p.goto(url);
     await p.waitForSelector("nav button");
-    const version = (await p.innerText("main > p.sub")).match(/Orbital Web · v([\w.-]+)/)[1];
+    const version = (await p.innerText("main > p.sub")).match(
+      /Orbital Web · v([\w.-]+)/,
+    )[1];
     const entry = "app.mjs?v=" + version;
     assert.equal(await p.getAttribute('script[type="module"]', "src"), entry);
     assert(requests.includes("GET " + url + entry));
@@ -356,10 +358,7 @@ const bytes = (b) => crypto.createHash("sha256").update(b).digest("hex");
     await p.selectOption("#mapEvent", { label: "Dawn" });
     assert.equal(await p.locator(".trail").count(), 0);
     await p.click("#birth");
-    assert.match(
-      await p.locator("#view").innerText(),
-      /No planetary positions/,
-    );
+    assert.match(await p.locator("#view").innerText(), /No positions/);
     await p.click("#now");
     await p.fill("#mapdate", "1550-01-01");
     assert.equal(await p.locator("[data-planet]").count(), 8);
@@ -371,7 +370,12 @@ const bytes = (b) => crypto.createHash("sha256").update(b).digest("hex");
     assert(
       requests.every(
         (s) =>
-          s === "GET " + url + entry ||
+          (s.startsWith("GET " + url) &&
+            /^(?:app\.css|(?:app|core|model|space|catalog|art|card)\.mjs)$/.test(
+              s.slice(("GET " + url).length).split("?")[0],
+            ) &&
+            s.endsWith("?v=" + version) &&
+            s.indexOf("?") === s.lastIndexOf("?")) ||
           (s.startsWith("GET " + url) && !/[?#]/.test(s)),
       ),
     );
@@ -413,6 +417,102 @@ const bytes = (b) => crypto.createHash("sha256").update(b).digest("hex");
       await p.reload();
       await p.waitForSelector(".grid");
     };
+
+    // An upgrade from the original two-field storage shape must keep all events
+    // and enable exactly the eight original planets, without fetching Horizons.
+    const samples = [
+      fixture("nova", "Nova", "2023-10-01"),
+      fixture("mira", "Mira", "2023-10-01", "Anniversary"),
+      fixture("past", "History", "1776-07-04", "Anniversary"),
+    ];
+    await seed(samples);
+    assert.equal(await p.locator("#planet option").count(), 10);
+    assert(!requests.some((s) => s.includes("horizons.eph")));
+    await p.click("#bodies");
+    assert.equal(await p.locator("[data-body]:checked").count(), 8);
+    await p.check('[data-group="1"]');
+    await p.check('[data-group="2"]');
+    await p.setViewportSize({ width: 1360, height: 1160 });
+    await p
+      .locator("#bodyPicker")
+      .screenshot({ path: shot("catalog-desktop") });
+    await p.click("#applyBodies");
+    await p.reload();
+    await p.waitForSelector(".grid");
+    assert.equal(await p.locator("#planet option").count(), 20);
+    assert.deepEqual(
+      await p.evaluate(
+        () => JSON.parse(localStorage.getItem("orbital.web.v1")).events,
+      ),
+      samples,
+    );
+    await tab("Progress");
+    await p.selectOption("#person", { label: "Nova" });
+    assert.equal(await p.locator(".frequency").count(), 18);
+    for (const title of ["Encke", "Pluto", "Swift–Tuttle"]) {
+      await p.locator("#rows .row").filter({ hasText: title }).first().click();
+      const card = await download("#png");
+      assert.equal(card.readUInt32BE(16), 1080);
+      assert.match(
+        await p.locator("canvas").getAttribute("aria-label"),
+        new RegExp(title),
+      );
+      if (title === "Encke") {
+        assert((await download("#ics")).toString().includes("Encke"));
+        await p.locator("[data-extra]").first().check();
+        await p.locator("#info").screenshot({ path: shot("comet-joint") });
+      }
+      await p.click("#info [data-close]");
+    }
+    await mobile();
+    await p.click("#bodies");
+    await p.uncheck('[data-group="0"]');
+    await p.uncheck('[data-group="1"]');
+    await p.uncheck('[data-group="2"]');
+    assert(await p.isDisabled("#applyBodies"));
+    for (const i of [8, 13, 14]) await p.check('[data-body="' + i + '"]');
+    await p.locator('[data-group="2"]').scrollIntoViewIfNeeded();
+    await shotPage("catalog-mobile");
+    await p.click("#applyBodies");
+    await tab("Upcoming");
+    assert.equal(await p.locator("#rows .row").count(), 1);
+    assert.match(await row().innerText(), /Encke/);
+    await p.selectOption("#person", { label: "All events" });
+    await tab("Calendar");
+    await jump("2027-01");
+    const overlapping = await p
+      .locator(".grid button.has")
+      .filter({ has: p.locator("i:nth-child(2)") })
+      .first();
+    await overlapping.click();
+    assert.equal(await p.locator("#rows .row").count(), 2);
+    await tab("Progress");
+    await p.selectOption("#mode", "jpl");
+    await p.waitForSelector(".frequency", { timeout: 120000 });
+    assert.equal(await p.locator(".frequency").count(), 3);
+    assert.match(await p.locator("#rows").innerText(), /Horizons estimate/);
+    assert.match(await p.locator("#rows").innerText(), /Mean estimate/);
+    await p.selectOption("#person", { label: "Nova" });
+    await p.evaluate(() => scrollTo(0, 0));
+    await p.screenshot({ path: shot("small-progress"), fullPage: true });
+    await tab("Space");
+    assert.equal(await p.locator("[data-planet]").count(), 3);
+    await p.selectOption("#focus", "13");
+    await p.selectOption("#scale", "1");
+    await p.screenshot({ path: shot("small-space"), fullPage: true });
+    await p.selectOption("#mapEvent", { label: "History" });
+    await p.click("#birth");
+    assert.equal(await p.locator("[data-planet]").count(), 1);
+    assert.match(await p.locator("#view").innerText(), /Outside coverage/);
+    await p.click("#now");
+    await p.click("#bodies");
+    await p.click("#planetsOnly");
+    await p.click("#applyBodies");
+    assert.equal(await p.locator("[data-planet]").count(), 8);
+    console.log(
+      "Catalog opt-in, persistence, filtered overlap, cards, ICS, Space coverage and reset passed",
+    );
+    await desktop();
     await seed(collisions);
     await mobile();
     await select("2");

@@ -1,14 +1,15 @@
-import { names, colors, periods, day, orbit } from "./core.mjs";
-import { opts } from "./model.mjs";
-import { mascot } from "./art.mjs";
+import { names, colors, periods, day, orbit } from "./core.mjs?v=0.7.0";
+import { opts } from "./model.mjs?v=0.7.0";
+import { mascot } from "./art.mjs?v=0.7.0";
+
+import { catalog, defaults } from "./catalog.mjs?v=0.7.0";
 
 const AU = 149597870.7;
-const min = Date.parse("1550-01-01"),
-  max = Date.parse("2650-01-20");
 
 // SolarTracks.kt always samples physical returns, even in Calendar-aligned mode.
-export function solarTracks(event, time, position) {
-  return names.map((_, p) => {
+export function solarTracks(event, time, position, enabled = defaults) {
+  return enabled.map((p) => {
+    const { from: min, until: max } = catalog[p];
     const physical = event && orbit(event, p, position);
     const origin = physical && position(p, physical.start);
     const current = position(p, time);
@@ -18,10 +19,31 @@ export function solarTracks(event, time, position) {
     const half = Math.floor((periods[p] * day) / 2);
     const start = Math.max(progress?.prev ?? time - half, min);
     const end = Math.min(progress?.t ?? time + half, max);
-    const sample = (to, n) =>
-      Array.from({ length: to <= start ? 1 : n + 1 }, (_, i) =>
-        position(p, start + Math.floor(((to - start) * i) / n)),
-      ).filter(Boolean);
+    const sample = (to, n) => {
+      const points = [position(p, start)];
+      // Subdivide fast angular motion so even a retrograde perihelion is traced in order.
+      function append(a, b, right) {
+        if (
+          catalog[p].first &&
+          b - a > 1 &&
+          right.turns - points.at(-1).turns > 0.01
+        ) {
+          const mid = Math.floor((a + b) / 2);
+          append(a, mid, position(p, mid));
+          append(mid, b, right);
+        } else points.push(right);
+      }
+      if (to > start)
+        for (let j = 1; j <= n; j++) {
+          const b = start + Math.floor(((to - start) * j) / n);
+          append(
+            start + Math.floor(((to - start) * (j - 1)) / n),
+            b,
+            position(p, b),
+          );
+        }
+      return points;
+    };
     return {
       p,
       current,
@@ -38,7 +60,7 @@ let scale = false,
   when = "now",
   custom = "",
   selected = "";
-export function space(output, events, position, preferred) {
+export function space(output, events, position, preferred, enabled = defaults) {
   const event =
     events.find((e) => e.id === selected) ??
     events.find((e) => e.id === preferred) ??
@@ -51,9 +73,13 @@ export function space(output, events, position, preferred) {
       : when === "date"
         ? Date.parse(custom + "T12:00Z")
         : Date.now();
-  const tracks = solarTracks(event, t, position);
+  const all = solarTracks(event, t, position, enabled);
+  const tracks = all.filter((o) => o.current);
+  const hidden = all.filter((o) => !o.current).map((o) => names[o.p]);
+  const ring = (p) => (tracks.findIndex((o) => o.p === p) + 1) / tracks.length;
+  if (!tracks.some((o) => o.p === focus)) focus = tracks[0]?.p ?? enabled[0];
   const maxAU = Math.max(31, ...tracks.flatMap((o) => o.points.map(au)));
-  const outside = !tracks[0].current;
+  const outside = !tracks.length;
   output.innerHTML = `<div class="panel"><div class="bar"><h2>Solar system</h2>
     <select id="scale" aria-label="Distance scale">${opts(
       [
@@ -73,19 +99,20 @@ export function space(output, events, position, preferred) {
     }
     <button id="now" aria-pressed="${when === "now"}">Now</button>
     <label class="mapdate">Noon UTC <input aria-label="Map date UTC" type="date" id="mapdate" min="1550-01-01" max="2650-01-19" value="${when === "date" ? custom : ""}"></label></div>
-    <div class="map-layout"><div class="space">${outside ? "No planetary positions for this date. DE440 covers 1550 to January 2650." : ""}</div>
-    <div><div class="line"><select id="focus" aria-label="Focus planet">${opts(
-      names.map((n, i) => [i, n]),
+    <div class="map-layout"><div class="space">${outside ? "No positions for this date within the selected coverage." : ""}</div>
+    <div><div class="line"><select id="focus" aria-label="Focus body">${opts(
+      tracks.map(({ p }) => [p, names[p]]),
       focus,
     )}</select>
       <button aria-label="Zoom out" id="minus">−</button><button id="reset">Reset</button><button aria-label="Zoom in" id="plus">+</button></div>
       <div id="distance"></div>
+      ${hidden.length ? `<p class="sub">Outside coverage · ${hidden.join(", ")}</p>` : ""}
       <p class="sub">${outside ? "" : new Date(t).toUTCString()}${when === "event" && !event.time ? " · Midnight assumed in the original zone" : ""}</p>
-      <p class="sub">${event && !tracks[0].origin ? "Original event outside DE440 coverage. Original positions and trails unavailable." : event && when !== "event" ? "Solid dots show the selected instant. Rings mark original positions. Bright trails show the orbit completed since the last return." : "Solid dots show the selected instant."}</p>
-      <p class="sub">JPL DE440 · J2000 ecliptic plane. Physical returns can differ from calendar celebrations. ${scale ? "Paths use true projected distances." : "Evenly spaced rings show direction."} Markers are enlarged. Drag to pan, pinch to zoom or select a planet.</p>
+      <p class="sub">${event && tracks.some((o) => !o.origin) ? "Original positions and trails require a covered event date." : event && when !== "event" ? "Solid dots show the selected instant. Rings mark original positions. Bright trails show the orbit completed since the last return." : "Solid dots show the selected instant."}</p>
+      <p class="sub">JPL DE440 planets and sampled Horizons estimates · J2000 ecliptic plane. Only covered arcs are shown. Physical returns can differ from calendar celebrations. ${scale ? "Paths use true projected distances." : "Evenly spaced rings show direction."} Markers are enlarged. Drag to pan, pinch to zoom or choose a body.</p>
     </div></div></div>`;
   const $ = (s) => output.querySelector(s);
-  const refresh = () => space(output, events, position, preferred);
+  const refresh = () => space(output, events, position, preferred, enabled);
   if (event) {
     $("#mapEvent").onchange = (e) => {
       selected = e.target.value;
@@ -121,7 +148,7 @@ export function space(output, events, position, preferred) {
     dy = 0;
   // Use a fixed viewBox. At 140x only coordinates grow, never the bitmap or page.
   function project(p, v) {
-    const r = scale ? 1 / (maxAU * AU) : (p + 1) / 8 / Math.hypot(v.x, v.y);
+    const r = scale ? 1 / (maxAU * AU) : ring(p) / Math.hypot(v.x, v.y);
     return [v.x * r * 445, -v.y * r * 445];
   }
   const path = (p, points) =>
@@ -137,7 +164,7 @@ export function space(output, events, position, preferred) {
     <g id="paths" fill="none">${reversed
       .map(
         ({ p, points, traveled }) => `<g stroke="${colors[p]}">
-      ${scale ? `<polyline opacity=".31" points="${path(p, points)}"/>` : `<circle opacity=".28" r="${(445 * (p + 1)) / 8}"/>`}
+      ${scale ? `<polyline opacity=".31" points="${path(p, points)}"/>` : `<circle opacity=".28" r="${445 * ring(p)}"/>`}
       ${traveled.length > 1 ? `<polyline class="trail" data-id="${p}" opacity=".85" points="${path(p, traveled)}"/>` : ""}</g>`,
       )
       .join("")}</g>
@@ -174,13 +201,13 @@ export function space(output, events, position, preferred) {
             `<g data-planet="${p}" transform="translate(${screen(p, current)}) scale(${size})"><circle r="9" fill="transparent" stroke="${p === focus ? "#fff5dd" : "none"}" stroke-width="1.4"/><circle r="4.5" fill="${colors[p]}"/><circle cx="-1.5" cy="-1.5" r="1.5" fill="white" opacity=".7"/><title>${names[p]}</title></g>`,
         )
         .join("");
-    const { current, progress } = tracks[focus];
+    const { current, progress } = tracks.find((o) => o.p === focus);
     $("#distance").innerHTML =
       `${mascot(focus)}<div><b>${names[focus]} · ${au(current).toFixed(3)} AU</b><span class="sub">${zoom.toFixed(1)}× zoom${progress ? " · " + (100 * progress.progress).toFixed(1) + "% of orbit" : ""}</span></div>`;
   }
   const clamp = (z) => Math.min(140, Math.max(0.7, z));
   function center() {
-    const [x, y] = project(focus, tracks[focus].current);
+    const [x, y] = project(focus, tracks.find((o) => o.p === focus).current);
     dx = zoom > 1 ? -x * zoom : 0;
     dy = zoom > 1 ? -y * zoom : 0;
     paint();

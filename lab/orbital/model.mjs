@@ -1,4 +1,5 @@
-import { orbit, names } from "./core.mjs";
+import { defaults } from "./catalog.mjs?v=0.7.0";
+import { orbit } from "./core.mjs?v=0.7.0";
 export const esc = (s) =>
   String(s)
     .replaceAll("&", "&amp;")
@@ -87,7 +88,7 @@ export function library(raw) {
 // Replacing an event on edit invalidates its tracks. Never reuse a calendar
 // cache in JPL mode or vice versa.
 const cache = new WeakMap();
-export function tracks(events, position, planets = names.keys()) {
+export function tracks(events, position, planets = defaults) {
   const visible = [...planets];
   return events.flatMap((e) => {
     if (!cache.has(e)) cache.set(e, new Map());

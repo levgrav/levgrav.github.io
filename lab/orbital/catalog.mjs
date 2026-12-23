@@ -1,0 +1,176 @@
+// Stable IDs for local storage. Small-body rows follow Orbital tools/ephemeris/catalog.json.
+export const catalog = [
+  {
+    id: "MERCURY",
+    title: "Mercury",
+    family: "Planets",
+    period: 87.969,
+    color: "#b9a9a0",
+  },
+  {
+    id: "VENUS",
+    title: "Venus",
+    family: "Planets",
+    period: 224.701,
+    color: "#ffcc80",
+  },
+  {
+    id: "EARTH",
+    title: "Earth",
+    family: "Planets",
+    period: 365.256,
+    color: "#80cbc4",
+  },
+  {
+    id: "MARS",
+    title: "Mars",
+    family: "Planets",
+    period: 686.98,
+    color: "#ff8a65",
+  },
+  {
+    id: "JUPITER",
+    title: "Jupiter",
+    family: "Planets",
+    period: 4332.589,
+    color: "#d7a77a",
+  },
+  {
+    id: "SATURN",
+    title: "Saturn",
+    family: "Planets",
+    period: 10755.699,
+    color: "#e7d28d",
+  },
+  {
+    id: "URANUS",
+    title: "Uranus",
+    family: "Planets",
+    period: 30685.4,
+    color: "#83dce4",
+  },
+  {
+    id: "NEPTUNE",
+    title: "Neptune",
+    family: "Planets",
+    period: 60189.018,
+    color: "#90a4ff",
+  },
+  {
+    id: "CERES",
+    title: "Ceres",
+    family: "Dwarf planets",
+    period: 1679.853119758983,
+    color: "#b4b7d9",
+    label: "1 Ceres",
+    first: 1601,
+    last: 2499,
+  },
+  {
+    id: "PLUTO",
+    title: "Pluto",
+    family: "Dwarf planets",
+    period: 90981.71647718345,
+    color: "#eeb996",
+    label: "Pluto Barycenter",
+    first: 1601,
+    last: 2499,
+  },
+  {
+    id: "HAUMEA",
+    title: "Haumea",
+    family: "Dwarf planets",
+    period: 103208.1173403618,
+    color: "#b1dcff",
+    label: "136108 Haumea",
+    first: 1601,
+    last: 2499,
+  },
+  {
+    id: "MAKEMAKE",
+    title: "Makemake",
+    family: "Dwarf planets",
+    period: 112364.8068762869,
+    color: "#ef9482",
+    label: "136472 Makemake",
+    first: 1601,
+    last: 2499,
+  },
+  {
+    id: "ERIS",
+    title: "Eris",
+    family: "Dwarf planets",
+    period: 204516.6629430732,
+    color: "#dfccf9",
+    label: "136199 Eris",
+    first: 1601,
+    last: 2499,
+  },
+  {
+    id: "HALLEY",
+    title: "Halley",
+    family: "Comets",
+    period: 27728.04608790421,
+    color: "#78e3cd",
+    label: "1P/Halley",
+    first: 1900,
+    last: 2150,
+  },
+  {
+    id: "ENCKE",
+    title: "Encke",
+    family: "Comets",
+    period: 1206.709940576615,
+    color: "#ffd785",
+    label: "2P/Encke",
+    first: 1960,
+    last: 2100,
+  },
+  {
+    id: "CHURYUMOV",
+    title: "67P",
+    family: "Comets",
+    period: 2353.076067903661,
+    color: "#9abdf9",
+    label: "67P/Churyumov-Gerasimenko",
+    first: 1960,
+    last: 2100,
+  },
+  {
+    id: "TEMPEL",
+    title: "Tempel 1",
+    family: "Comets",
+    period: 2038.203058538307,
+    color: "#ff9fb7",
+    label: "9P/Tempel 1",
+    first: 1960,
+    last: 2100,
+  },
+  {
+    id: "SWIFT_TUTTLE",
+    title: "Swift–Tuttle",
+    family: "Comets",
+    period: 48681.19346262312,
+    color: "#c4abff",
+    label: "109P/Swift-Tuttle",
+    first: 1900,
+    last: 2150,
+  },
+].map((body, index) => ({
+  ...body,
+  index,
+  from: body.first ? Date.UTC(body.first, 0, 1) : Date.parse("1550-01-01"),
+  until: body.last
+    ? Date.UTC(body.last + 1, 0, 1) - 1
+    : Date.parse("2650-01-20"),
+}));
+export const defaults = catalog
+  .filter((b) => b.family === "Planets")
+  .map((b) => b.index);
+export const extras = catalog.filter((b) => b.family !== "Planets");
+export function selection(ids) {
+  const chosen = Array.isArray(ids)
+    ? catalog.filter((b) => ids.includes(b.id)).map((b) => b.index)
+    : [];
+  return chosen.length ? chosen : [...defaults];
+}

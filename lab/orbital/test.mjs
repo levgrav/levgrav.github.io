@@ -70,34 +70,45 @@ console.log("Android baseline, DE440, historical, leap and DST tests passed");
 const now = Date.parse("2026-12-01T16:00:00Z");
 const cases = rows("android-boundaries.csv").slice(1);
 assert.equal(cases.length, 31 * 8 * 2);
-for (const [
-  date,
-  time,
-  zone,
-  method,
-  planet,
-  start,
-  n,
-  t,
-  previous,
-  fraction,
-  basis,
-  first,
-] of cases) {
-  const event = { date, time: time === "-" ? "" : time, zone };
-  const track = orbit(event, +planet, method === "jpl" ? pos : null);
-  const actual = track.progress(now);
-  const label = [date, time, zone, method, planet].join(" ");
-  assert.equal(track.start, +start, label);
-  assert.equal(track.at(1).t, +first, label);
-  assert.equal(actual.n, +n, label);
-  assert.equal(actual.t, +t, label);
-  assert.equal(actual.prev, +previous, label);
-  assert(Math.abs(actual.progress - fraction) < 1e-12, label);
-  assert(actual.basis.toUpperCase().startsWith(basis), label);
-  assert.equal(track.next(actual.t).n, actual.n, label);
-  assert.equal(track.next(actual.t + 1).n, actual.n + 1, label);
+function compareAndroid(fixtures, positions) {
+  for (const [
+    date,
+    time,
+    zone,
+    method,
+    planet,
+    start,
+    n,
+    t,
+    previous,
+    fraction,
+    basis,
+    first,
+  ] of fixtures) {
+    const event = { date, time: time === "-" ? "" : time, zone };
+    const track = orbit(event, +planet, method === "jpl" ? positions : null);
+    const actual = track.progress(now);
+    const label = [date, time, zone, method, planet].join(" ");
+    assert.equal(track.start, +start, label);
+    assert.equal(track.at(1).t, +first, label);
+    assert.equal(actual.n, +n, label);
+    assert.equal(actual.t, +t, label);
+    assert.equal(actual.prev, +previous, label);
+    assert(Math.abs(actual.progress - fraction) < 1e-12, label);
+    assert.equal(
+      actual.basis,
+      {
+        CALENDAR: "Calendar",
+        MEAN: "Mean estimate",
+        JPL: +planet < 8 ? "JPL DE440" : "Horizons estimate",
+      }[basis],
+      label,
+    );
+    assert.equal(track.next(actual.t).n, actual.n, label);
+    assert.equal(track.next(actual.t + 1).n, actual.n + 1, label);
+  }
 }
+compareAndroid(cases, pos);
 assert.throws(() => orbit(e, 2).at(0), RangeError);
 assert.equal(localDate(1, 0, 1).getFullYear(), 1);
 assert.equal(localDate(99, 11, 31).getFullYear(), 99);
@@ -192,4 +203,75 @@ try {
 }
 console.log(
   cases.length + " Android boundary comparisons and web behavior tests passed",
+);
+
+import { catalog, selection, defaults } from "./catalog.mjs";
+import { withHorizons } from "./core.mjs";
+const small = read("horizons.eph");
+const combined = withHorizons(
+  pos,
+  small.buffer.slice(small.byteOffset, small.byteOffset + small.length),
+);
+assert.deepEqual(defaults, [0, 1, 2, 3, 4, 5, 6, 7]);
+assert.deepEqual(selection(undefined), defaults);
+assert.deepEqual(selection(["CERES", "HALLEY"]), [8, 13]);
+assert.deepEqual(selection(["invalid"]), defaults);
+const references = rows("horizons-reference.csv").slice(1);
+assert.equal(references.length, 10);
+let worstKm = 0,
+  worstMs = 0;
+for (const [id, date, x, y, calMs, jplMs] of references) {
+  const p = catalog.findIndex((b) => b.id === id),
+    body = catalog[p];
+  const e = {
+    date,
+    time: "12:00",
+    zone: "UTC",
+    kind: "Birthday",
+    title: "Ari",
+    id: "test",
+  };
+  const o = orbit(e, p, combined);
+  const point = combined(p, o.start);
+  const distance = Math.hypot(point.x - x, point.y - y);
+  const error = Math.abs(o.at(1).t - jplMs);
+  worstKm = Math.max(worstKm, distance);
+  worstMs = Math.max(worstMs, error);
+  assert(distance < 100, id + " position " + distance);
+  assert(error < 120000, id + " return " + error);
+  assert.equal(o.at(1).basis, "Horizons estimate");
+  assert.equal(orbit(e, p).at(1).t, +calMs, id);
+  assert.equal(o.next(o.at(1).t).n, 1);
+  assert.equal(o.next(o.at(1).t + 1).n, 2);
+  assert.equal(combined(p, body.from - 1), null);
+  assert(combined(p, body.from));
+  assert(combined(p, body.until));
+  assert.equal(combined(p, body.until + 1), null);
+  assert.equal(
+    orbit({ ...e, date: "0001-01-01" }, p, combined).at(1).basis,
+    "Mean estimate",
+  );
+  const end = o.next(body.until + 1);
+  assert.equal(end.basis, "Mean estimate");
+  assert(end.t > o.at(end.n - 1).t);
+  const [track] = solarTracks(e, now, combined, [p]);
+  assert.equal(track.p, p);
+  assert(track.points.length > 1);
+  assert(
+    track.points
+      .slice(1)
+      .every(
+        (q, i) =>
+          q.turns - track.points[i].turns <= 0.010001 &&
+          q.turns >= track.points[i].turns,
+      ),
+  );
+}
+console.log("10 independent Horizons checks passed", { worstKm, worstMs });
+
+const smallCases = rows("android-small-boundaries.csv").slice(1);
+assert.equal(smallCases.length, 38 * 10 * 2);
+compareAndroid(smallCases, combined);
+console.log(
+  smallCases.length + " Android small-body boundary comparisons passed",
 );

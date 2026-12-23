@@ -6,8 +6,8 @@
     <meta name="theme-color" content="#15132a" />
     <title>Orbital · Planetary celebrations</title>
     <link rel="icon" href="saturn.svg" type="image/svg+xml" />
-    <link rel="stylesheet" href="app.css" />
-    <script type="module" src="app.mjs?v=0.6.2-web.3"></script>
+    <link rel="stylesheet" href="app.css?v=0.7.0" />
+    <script type="module" src="app.mjs?v=0.7.0"></script>
   </head>
   <body>
     <header>
@@ -35,12 +35,14 @@
           ><button id="compare">Compare</button>
         </div>
       </div>
+      <button id="bodies" aria-haspopup="dialog">Choose bodies</button>
+      <dialog id="bodyPicker" aria-labelledby="bodyHeading"></dialog>
       <div id="storage" role="alert"></div>
       <div id="notice" role="status"></div>
       <div id="filters" class="bar"></div>
       <div id="view"></div>
       <p class="sub">
-        Orbital Web &middot; v0.6.2-web.3 &middot; Android v0.6.2 &middot;
+        Orbital Web &middot; v0.7.0 &middot; Android v0.7.0 &middot;
         <a
           href="https://github.com/levgrav/levgrav.github.io/blob/main/lab/orbital/README.md"
           >Version notes</a
@@ -56,8 +58,13 @@
           in common years.
         </p>
         <p>
-          Astronomical mode, comparison results and Space load 53.4 MB on first
-          use. Orbital uses JPL DE440 projected onto the J2000 ecliptic to
+          Small bodies use fixed JPL reference periods for calendar alignment.
+          Their astronomical dates use sampled JPL Horizons estimates inside
+          coverage and labeled mean estimates beyond it. Comet predictions can
+          change considerably. Pluto uses its system barycenter. The optional
+          Horizons data add 7.8 MB for Space or astronomical dates. Astronomical
+          mode, comparison results and Space load 53.4 MB on first use. For
+          planets Orbital uses JPL DE440 projected onto the J2000 ecliptic to
           calculate returns to the original heliocentric longitude. Positions
           use planetary system barycenters, except for Earth’s center. Coverage
           runs from January 1, 1550 to January 20, 2650 UTC. Outside that range
@@ -135,16 +142,17 @@
       ></label>
       <h3>Calendar-aligned</h3>
       <p>
-        Every planet’s year is scaled between civil anniversaries in the
-        original time zone. Earth keeps the original date and time, with
-        February 29 moving to February 28 in common years.
+        Each body’s year is scaled between civil anniversaries in the original
+        time zone. Earth keeps the original date and time, with February 29
+        moving to February 28 in common years.
       </p>
       <p id="aligned"></p>
       <h3>Astronomical (JPL)</h3>
       <p>
-        Every planet returns to its original direction from the Sun. Earth can
-        land on a different date. Outside DE440 coverage, Orbital uses a
-        mean-period estimate.
+        Orbital estimates when each body returns to its original direction from
+        the Sun. Earth can land on a different date. Planets use DE440 and small
+        bodies use sampled Horizons data. Outside coverage Orbital uses mean
+        estimates.
       </p>
       <p id="physical" role="status"></p>
       <button id="loadExample">Load comparison · 53.4 MB</button>

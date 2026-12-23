@@ -697,3 +697,91 @@ article.row button {
 #zoneNote {
   margin-top: 14px;
 }
+
+#bodies {
+  margin-top: 14px;
+  color: var(--violet);
+  font-size: 0.9rem;
+}
+#bodyPicker {
+  width: min(94%, 930px);
+  padding-bottom: 0;
+}
+#bodyPicker section {
+  border-top: 1px solid #ffffff25;
+  margin-bottom: 14px;
+}
+#bodyPicker .check {
+  font-size: 1.05rem;
+  font-weight: 700;
+  color: var(--ink);
+  margin: 8px 0;
+}
+.body-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 184px), 1fr));
+  gap: 6px;
+}
+.pick {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  cursor: pointer;
+  border-radius: 16px;
+  padding: 6px;
+  color: var(--ink);
+  font-size: 0.84rem;
+  line-height: 1.28;
+  border: 1px solid #ffffff22;
+  margin: 0;
+}
+.pick:has(:checked) {
+  background: #41375f;
+  border-color: #c3b5ff88;
+}
+.pick input {
+  flex: none;
+  width: 16px;
+  height: 16px;
+  accent-color: var(--accent);
+  margin: 3px;
+}
+.pick svg {
+  flex: none;
+  width: 44px;
+}
+.pick .sub {
+  font-size: 0.78rem;
+  margin-top: 4px;
+}
+.picker-actions {
+  position: sticky;
+  bottom: 0;
+  background: var(--card);
+  padding: 10px 0;
+}
+.frequency {
+  grid-template-columns: 6.6em auto 2em;
+}
+@media (max-width: 520px) {
+  .body-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .pick {
+    flex-wrap: wrap;
+    padding: 6px;
+  }
+  .pick svg {
+    width: 38px;
+  }
+  .pick > span {
+    flex: 1 1 60px;
+    min-width: 0;
+  }
+  .pick input {
+    margin: 0;
+  }
+  .frequency {
+    font-size: 0.85rem;
+  }
+}

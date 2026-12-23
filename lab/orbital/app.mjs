@@ -1,5 +1,6 @@
-import { names, colors, orbit, kernel } from "./core.mjs";
-import { mascot } from "./art.mjs";
+import { catalog, defaults, selection } from "./catalog.mjs?v=0.7.0";
+import { names, colors, orbit, kernel, withHorizons } from "./core.mjs?v=0.7.0";
+import { mascot } from "./art.mjs?v=0.7.0";
 import {
   esc,
   opts,
@@ -11,9 +12,9 @@ import {
   tracks,
   between,
   choices,
-} from "./model.mjs";
-import { space } from "./space.mjs";
-import { milestone, drawCard } from "./card.mjs";
+} from "./model.mjs?v=0.7.0";
+import { space } from "./space.mjs?v=0.7.0";
+import { milestone, drawCard } from "./card.mjs?v=0.7.0";
 
 const $ = (selector) => document.querySelector(selector);
 const zone = Intl.DateTimeFormat().resolvedOptions().timeZone;
@@ -40,7 +41,7 @@ const views = {
     "◎",
     0,
     "The birthday race",
-    "Mercury is already on its way to another party.",
+    "Which orbit will bring the next party?",
   ],
   Events: [
     "♥",
@@ -52,16 +53,19 @@ const views = {
     "☉",
     7,
     "Your solar system",
-    "Where was every planet when you arrived?",
+    "Where was everything when you arrived?",
   ],
 };
 let events = [],
   position,
   loading = null,
+  loadingHorizons = null,
   editing,
   view = "Calendar",
   filter = "",
-  planets = [...names.keys()],
+  enabled = [...defaults],
+  extended = false,
+  planets = [...defaults],
   custom = false;
 let selected = new Date(),
   month = localDate(selected.getFullYear(), selected.getMonth(), 1);
@@ -73,6 +77,8 @@ try {
   if (snapshot !== null) {
     const saved = library(snapshot);
     events = saved.events;
+    enabled = selection(saved.bodies);
+    planets = [...enabled];
     mode.value = saved.mode;
   }
   writable = true;
@@ -93,7 +99,11 @@ function save() {
       );
       return;
     }
-    const next = JSON.stringify({ events, mode: mode.value });
+    const next = JSON.stringify({
+      events,
+      mode: mode.value,
+      bodies: enabled.map((p) => catalog[p].id),
+    });
     localStorage.setItem(key, next);
     snapshot = next;
   } catch {
@@ -160,7 +170,7 @@ form.onsubmit = (ev) => {
   else events.push(e);
   editor.close();
   filter = "";
-  planets = [...names.keys()];
+  planets = [...enabled];
   custom = false;
   view = "Upcoming";
   save();
@@ -195,9 +205,10 @@ mode.onchange = () => {
   save();
   render();
 };
+const needSmall = () => !extended && enabled.some((p) => catalog[p].first);
 function needsData() {
   return (
-    !position &&
+    (!position || needSmall()) &&
     (view === "Space" ||
       (events.length && view !== "Events" && mode.value === "jpl"))
   );
@@ -217,6 +228,18 @@ async function load() {
   $("#notice").textContent = "Loading JPL DE440 · 53.4 MB";
   try {
     await loadKernel();
+    if (needSmall()) {
+      $("#notice").textContent = "Loading JPL Horizons · 7.8 MB";
+      await (loadingHorizons ??= fetch("horizons.eph")
+        .then(async (response) => {
+          if (!response.ok) throw Error();
+          position = withHorizons(position, await response.arrayBuffer());
+          extended = true;
+        })
+        .finally(() => {
+          loadingHorizons = null;
+        }));
+    }
   } catch {
     if (needsData()) {
       $("#notice").textContent =
@@ -311,20 +334,84 @@ function list(items) {
             : "";
         return heading + row(a, i);
       })
-      .join("") || "<p>No celebrations for this selection.</p>";
+      .join("") ||
+    "<p>No celebrations for this selection. Open Progress for later dates.</p>";
   $("#rows").onclick = (e) => {
     const b = e.target.closest("[data-row]");
     if (b) detail(items[+b.dataset.row]);
   };
 }
 
+// This persistent choice defines the library. The existing list filters only narrow the view.
+const picker = $("#bodyPicker");
+$("#bodies").onclick = () => {
+  const groups = [...new Set(catalog.map((b) => b.family))];
+  picker.innerHTML = `<div class="bar"><h2 id="bodyHeading">Choose bodies</h2><button aria-label="Close" data-close>×</button></div>
+   <p class="sub">Applies to every view and shared card. Select a group or individual bodies.</p>
+   ${groups
+     .map(
+       (family, i) => `<section>
+     <label class="check"><input type="checkbox" data-group="${i}"> ${family}</label>
+     <div class="body-grid">${catalog
+       .filter((b) => b.family === family)
+       .map(
+         (b) => `
+       <label class="pick"><input type="checkbox" data-body="${b.index}" ${enabled.includes(b.index) ? "checked" : ""}>
+        ${mascot(b.index)}<span>${b.family === "Comets" ? b.label : b.title}<span class="sub">${b.period < 365 ? b.period.toFixed(1) + " days" : (b.period / 365.256).toFixed(2) + " yr"}</span></span></label>`,
+       )
+       .join("")}</div></section>`,
+     )
+     .join("")}
+   <p class="sub">Horizons estimates · Dwarfs 1601–2499. Halley and Swift–Tuttle 1900–2150. Other comets 1960–2100. Mean estimates beyond these years. Comet orbits can change.</p>
+   <div class="bar picker-actions"><button id="planetsOnly">Planets only</button><button class="cta" id="applyBodies">Apply</button></div>`;
+  const boxes = [...picker.querySelectorAll("[data-body]")];
+  const chosen = () =>
+    boxes.filter((el) => el.checked).map((el) => +el.dataset.body);
+  function update() {
+    for (const box of picker.querySelectorAll("[data-group]")) {
+      const children = [
+        ...box.closest("section").querySelectorAll("[data-body]"),
+      ];
+      box.checked = children.every((el) => el.checked);
+      box.indeterminate = !box.checked && children.some((el) => el.checked);
+    }
+    const count = chosen().length;
+    $("#applyBodies").disabled = !count;
+    $("#applyBodies").textContent = `Apply (${count})`;
+  }
+  picker.onchange = ({ target }) => {
+    if (target.matches("[data-group]")) {
+      for (const box of target
+        .closest("section")
+        .querySelectorAll("[data-body]"))
+        box.checked = target.checked;
+    }
+    update();
+  };
+  $("#planetsOnly").onclick = () => {
+    for (const el of boxes) el.checked = defaults.includes(+el.dataset.body);
+    update();
+  };
+  $("#applyBodies").onclick = () => {
+    enabled = chosen();
+    planets = [...enabled];
+    custom = false;
+    picker.close();
+    save();
+    render();
+  };
+  update();
+  picker.showModal();
+  picker.scrollTop = 0;
+};
+
 function filters() {
   const value = custom ? "custom" : planets.length === 1 ? planets[0] : "";
   $("#filters").innerHTML =
     `<select aria-label="Filter events" id="person">${opts([["", "All events"], ...events.map((e) => [e.id, e.title])], filter)}</select>
-    <select aria-label="Filter planets" id="planet">${opts([["", "All planets"], ...names.map((s, i) => [i, s]), ["custom", custom ? planets.length + " selected" : "Choose several…"]], value)}</select>
+    <select aria-label="Filter bodies" id="planet">${opts([["", "All selected"], ...enabled.map((i) => [i, names[i]]), ["custom", custom ? planets.length + " selected" : "Choose several…"]], value)}</select>
     <span class="sub">Times in ${esc(zone)}</span>
-    ${custom ? `<div id="subset" role="group" aria-label="Planets">${names.map((name, p) => `<button data-p="${p}" aria-pressed="${planets.includes(p)}">${name}</button>`).join("")}</div>` : ""}`;
+    ${custom ? `<div id="subset" role="group" aria-label="Bodies">${enabled.map((p) => `<button data-p="${p}" aria-pressed="${planets.includes(p)}">${names[p]}</button>`).join("")}</div>` : ""}`;
   $("#person").onchange = (e) => {
     filter = e.target.value;
     render();
@@ -332,7 +419,7 @@ function filters() {
   $("#planet").onchange = (e) => {
     const value = e.target.value;
     custom = value === "custom";
-    if (!custom) planets = value === "" ? [...names.keys()] : [+value];
+    if (!custom) planets = value === "" ? [...enabled] : [+value];
     render();
   };
   if (custom)
@@ -341,12 +428,17 @@ function filters() {
       const p = +e.target.dataset.p;
       planets = planets.includes(p)
         ? planets.filter((x) => x !== p)
-        : [...planets, p].sort();
+        : [...planets, p].sort((a, b) => a - b);
       render();
       $("#subset [data-p='" + p + "']").focus({ preventScroll: true });
     };
 }
 function render() {
+  $("#bodies").textContent =
+    "Choose bodies · " +
+    (enabled.join() === defaults.join()
+      ? "8 planets"
+      : enabled.length + " selected");
   for (const b of $("nav").children)
     b.setAttribute("aria-pressed", b.dataset.view === view);
   const [, planet, title, subtitle] = views[view];
@@ -358,7 +450,7 @@ function render() {
   $("#filters").innerHTML = "";
   output.innerHTML = "";
   if (needsData()) return load();
-  if (view === "Space") return space(output, events, position, filter);
+  if (view === "Space") return space(output, events, position, filter, enabled);
   if (!events.length) {
     output.innerHTML =
       '<div class="panel empty"><h2>When is your next birthday on Mars?</h2><p>Start with a birthday or anniversary. Your dates stay in this browser.</p><button class="cta">Add your first event</button></div>';
@@ -373,9 +465,9 @@ function render() {
         .map((e) => {
           // Offline edits stay available even if the ephemeris has not loaded.
           const next =
-            mode.value === "jpl" && !position
+            mode.value === "jpl" && (!position || needSmall())
               ? null
-              : tracks([e], activePosition())
+              : tracks([e], activePosition(), enabled)
                   .map((o) => o.next(now))
                   .sort((a, b) => a.t - b.t)[0];
           return `<article class="row"><div><b style="color:${personColor(e.id)}">${dot(e)} ${esc(e.title)}</b> · ${esc(e.kind)}
@@ -392,7 +484,7 @@ function render() {
       (b) =>
         (b.onclick = () => {
           filter = b.dataset.orbits;
-          planets = [...names.keys()];
+          planets = [...enabled];
           custom = false;
           view = "Progress";
           render();
@@ -516,6 +608,7 @@ function exportEvent(a) {
     "DTSTART:" + stamp(a.t),
     "DTEND:" + stamp(a.t + 3600000),
     "SUMMARY:" + title + " - " + names[a.p] + " " + a.e.kind + " " + a.n,
+    "DESCRIPTION:" + a.basis,
     "BEGIN:VALARM",
     "ACTION:DISPLAY",
     "TRIGGER:-P1D",
@@ -550,7 +643,9 @@ function foldLine(line) {
 
 const webAppUrl = "https://levgrav.github.io/lab/orbital/";
 function detail(a) {
-  const entries = choices(a, tracks(events, activePosition())).map(milestone);
+  const entries = choices(a, tracks(events, activePosition(), enabled)).map(
+    milestone,
+  );
   info.innerHTML = `<div class="bar"><small>${a.basis} · ${a.e.kind}</small><button data-close aria-label="Close">×</button></div>
    <h2>${esc(a.e.title)}</h2><p>${entries[0].label} · ${date(a.t)} · ${clock(a.t)} ${esc(zone)}</p>
    <p class="sub">Original event · ${a.e.date} ${a.e.time || "00:00 (assumed)"} ${esc(a.e.zone)}</p>

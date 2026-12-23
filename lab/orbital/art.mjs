@@ -1,4 +1,4 @@
-import { colors } from "./core.mjs";
+import { colors } from "./core.mjs?v=0.7.0";
 
 // Direct SVG translation of PartyArt.kt in its original 100-unit coordinates.
 let nextId = 0;
@@ -8,6 +8,20 @@ export function mascot(p, party = true) {
   const ring = p === 5 || p === 6;
   let features;
   switch (p) {
+    case 9:
+      features =
+        '<path fill="#fff5dd" d="M55 54C26 37 48 29 55 39C61 28 84 37 55 54Z"/>';
+      break;
+    case 8:
+    case 12:
+      features =
+        '<circle cx="34" cy="48" r="8" opacity=".2"/><g fill="#fff5dd"><circle cx="35" cy="48" r="4"/><circle cx="59" cy="78" r="3"/></g>';
+      break;
+    case 10:
+    case 11:
+      features =
+        '<path d="M20 52L80 41" stroke="#fff5dd" stroke-width="8" opacity=".65"/><path d="M25 83L86 73" stroke="#141127" stroke-width="6" opacity=".2"/>';
+      break;
     case 2:
       features = `<g fill="#548e72"><ellipse cx="37" cy="46" rx="10" ry="14"/><ellipse cx="62.5" cy="67.5" rx="11.5" ry="9.5"/><ellipse cx="33" cy="82" rx="7" ry="8"/></g>`;
       break;
@@ -27,6 +41,7 @@ export function mascot(p, party = true) {
   return `<svg class="mascot" viewBox="0 0 100 100" aria-hidden="true" fill="#141127">
     <clipPath id="${id}"><circle cx="50" cy="59" r="29"/></clipPath>
     ${ring ? `<ellipse cx="50" cy="59" rx="45" ry="13" fill="none" stroke="${color}" stroke-width="5" opacity=".7" transform="rotate(-16 50 59)"/>` : ""}
+    ${p >= 13 ? `<path d="M95 22L56 58" stroke="${color}" stroke-width="17" opacity=".4"/><path d="M96 33L52 60" stroke="#fff5dd" stroke-width="5"/><path d="M84 18L60 49" stroke="${color}" stroke-width="4"/><circle cx="94" cy="48" r="2" fill="#fff5dd"/>` : ""}
     <circle cx="50" cy="59" r="29" fill="${color}"/>
     <g clip-path="url(#${id})">${features}<circle cx="38" cy="39" r="14" fill="white" opacity=".2"/></g>
     ${ring ? '<path d="M95 59A45 13 0 0 1 5 59" fill="none" stroke="#fff5dd" stroke-width="4" opacity=".8" transform="rotate(-16 50 59)"/>' : ""}

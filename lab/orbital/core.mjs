@@ -1,10 +1,7 @@
-export const names =
-  "Mercury Venus Earth Mars Jupiter Saturn Uranus Neptune".split(" ");
-export const colors =
-  "#b9a9a0 #ffcc80 #80cbc4 #ff8a65 #d7a77a #e7d28d #83dce4 #90a4ff".split(" ");
-export const periods = [
-  87.969, 224.701, 365.256, 686.98, 4332.589, 10755.699, 30685.4, 60189.018,
-];
+import { catalog, extras } from "./catalog.mjs?v=0.7.0";
+export const names = catalog.map((b) => b.title);
+export const colors = catalog.map((b) => b.color);
+export const periods = catalog.map((b) => b.period);
 export const day = 86400000,
   tau = Math.PI * 2;
 const formats = new Map();
@@ -56,11 +53,31 @@ export function orbit(e, p, position) {
   function fraction(t) {
     const v = first && position(p, t);
     if (!v) return null;
+    if (first.turns != null) {
+      const traveled = v.turns - first.turns;
+      return traveled - Math.floor(traveled);
+    }
     const angle = Math.atan2(v.y, v.x) - Math.atan2(first.y, first.x);
     return (angle / tau + 1) % 1;
   }
+  // A comet can cross most of a turn near perihelion. Count directed turns in
+  // the sampled data instead of identifying a crossing by its mean period.
+  const last =
+    first?.turns != null ? position(p, catalog[p].until).turns : null;
   function solve(n, mean) {
     if (!first) return null;
+    if (last != null) {
+      const target = first.turns + n;
+      if (last < target) return null;
+      let lo = start,
+        hi = catalog[p].until;
+      while (hi - lo > 1) {
+        const mid = Math.floor((lo + hi) / 2);
+        if (position(p, mid).turns < target) lo = mid;
+        else hi = mid;
+      }
+      return hi;
+    }
     let lo = Math.max(start, mean - Math.round(period * 0.46));
     let hi = Math.min(
       Date.parse("2650-01-20"),
@@ -87,8 +104,17 @@ export function orbit(e, p, position) {
     if (position) {
       const mean = start + n * period;
       t = solve(n, mean);
-      basis = t === null ? "Mean estimate" : "JPL DE440";
-      t ??= mean;
+      basis =
+        t === null
+          ? "Mean estimate"
+          : last != null
+            ? "Horizons estimate"
+            : "JPL DE440";
+      if (t === null) {
+        const covered =
+          last == null ? 0 : Math.min(n - 1, Math.floor(last - first.turns));
+        t = covered > 0 ? at(covered).t + (n - covered) * period : mean;
+      }
     } else {
       const years = n * (periods[p] / periods[2]),
         k = Math.floor(years);
@@ -111,7 +137,11 @@ export function orbit(e, p, position) {
     const angle = now <= prev ? null : fraction(now);
     return {
       ...item,
-      angular: angle !== null || (now === prev && item.basis === "JPL DE440"),
+      angular:
+        angle !== null ||
+        (now === prev &&
+          item.basis !== "Mean estimate" &&
+          item.basis !== "Calendar"),
       prev,
       progress: now <= prev ? 0 : (angle ?? (now - prev) / (item.t - prev)),
     };
@@ -203,7 +233,11 @@ export function kernel(buffer) {
   }
   if (i !== buffer.byteLength) throw Error("Incomplete data");
   return (p, time) => {
-    if (time < Date.parse("1550-01-01") || time > Date.parse("2650-01-20"))
+    if (
+      catalog[p].first ||
+      time < Date.parse("1550-01-01") ||
+      time > Date.parse("2650-01-20")
+    )
       return null;
     const jd = julian(time);
     function body(id, axis) {
@@ -221,5 +255,61 @@ export function kernel(buffer) {
     const coord = (k) =>
       body(p + 1, k) + (p === 2 ? body(399, k) : 0) - body(10, k);
     return { x: coord(0), y: coord(1) };
+  };
+}
+
+// Same binary format and cubic Hermite interpolation as Android Horizons.kt.
+export function withHorizons(planetPosition, buffer) {
+  const data = new DataView(buffer);
+  let offset = 8;
+  if (new TextDecoder().decode(buffer.slice(0, 8)) !== "ORBH0001")
+    throw Error("Invalid Horizons data");
+  const int = () => {
+    offset += 4;
+    return data.getInt32(offset - 4, true);
+  };
+  const tables = [];
+  for (const body of extras) {
+    const index = int(),
+      direction = int(),
+      step = int(),
+      count = int(),
+      start = data.getFloat64(offset, true);
+    offset += 8;
+    if (
+      index !== body.index ||
+      Math.abs(direction) !== 1 ||
+      step <= 0 ||
+      count < 2
+    )
+      throw Error("Unexpected Horizons record");
+    tables[index] = { direction, step, count, start, offset };
+    offset += count * 40;
+  }
+  if (offset !== data.byteLength) throw Error("Incomplete Horizons data");
+  return (p, time) => {
+    const tab = tables[p];
+    if (!tab) return planetPosition(p, time);
+    if (time < catalog[p].from || time > catalog[p].until) return null;
+    const slot = (julian(time) - tab.start) / tab.step;
+    const i = Math.floor(slot),
+      u = slot - i;
+    if (i < 0 || i + 1 >= tab.count) throw Error("Outside Horizons range");
+    const read = (k) => data.getFloat64(tab.offset + 40 * i + k, true);
+    function axis(a) {
+      const diff = read(a + 40) - read(a),
+        left = read(a + 16),
+        right = read(a + 56);
+      return (
+        read(a) +
+        u *
+          (left +
+            u * (3 * diff - 2 * left - right + u * (left + right - 2 * diff)))
+      );
+    }
+    const x = axis(0),
+      y = axis(8),
+      raw = (tab.direction * Math.atan2(y, x)) / tau;
+    return { x, y, turns: raw + Math.round(read(32) - raw) };
   };
 }

@@ -1,4 +1,4 @@
-import { colors, names } from "./core.mjs";
+import { colors, names } from "./core.mjs?v=0.7.0";
 
 // Match CelebrationCards.kt. Never give the renderer an event or an original date.
 export function milestone({ e, p, n }) {
@@ -157,11 +157,49 @@ export function drawCard(canvas, items, message) {
       c.restore();
     }
     ring(false);
+    if (p >= 13) {
+      line(36, -15, 168, -102, colors[p] + "66", 43);
+      line(30, -12, 155, -122, paper, 9);
+      line(47, 4, 167, -65, colors[p], 12);
+      spark(129, -125, 12, mint);
+    }
     dot(0, 6, 101, "#22183a44");
     dot(0, 0, 100, colors[p]);
     c.save();
     c.clip();
     switch (p) {
+      case 8:
+      case 12:
+        dot(-51, -46, 26, "#1a173540");
+        dot(-49, -45, 12, paper);
+        dot(51, 53, 17, "#1a173540");
+        dot(48, 51, 6, paper);
+        if (p === 12) oval(-5, 85, 85, 20, paper);
+        break;
+      case 9:
+        c.beginPath();
+        c.moveTo(23, -27);
+        c.bezierCurveTo(-55, -70, 8, -100, 23, -70);
+        c.bezierCurveTo(40, -103, 96, -65, 23, -27);
+        paint(paper);
+        oval(-47.5, 69, 62.5, 14, "#a5534866");
+        break;
+      case 10:
+      case 11:
+        line(-102, -18, 95, -66, "#fff1da99", 24);
+        line(-101, 89, 104, 48, "#281c4040", 16);
+        if (p === 11) dot(-42, -47, 24, "#82383870");
+        break;
+      case 13:
+      case 14:
+      case 15:
+      case 16:
+      case 17:
+        dot(-53, -40, 20, "#39225a40");
+        dot(-25, -55, 9, "#39225a50");
+        dot(50, 54, 18, "#39225a40");
+        spark(-49, 50, 12, paper);
+        break;
       case 0:
         for (const [a, b, s] of [
           [-63, -27, 18],
