@@ -410,14 +410,12 @@ const bytes = (b) => crypto.createHash("sha256").update(b).digest("hex");
     await select("2");
     await day(8);
     const dots = async (n) =>
-      p
-        .locator('[data-day="' + n + '"] i')
-        .evaluateAll((is) =>
-          is.map((i) => ({
-            color: i.style.background,
-            x: i.getBoundingClientRect().left,
-          })),
-        );
+      p.locator('[data-day="' + n + '"] i').evaluateAll((is) =>
+        is.map((i) => ({
+          color: i.style.background,
+          x: i.getBoundingClientRect().left,
+        })),
+      );
     const two = await dots(8);
     assert.equal(two.length, 2);
     assert(two[0].color === two[1].color && two[1].x - two[0].x >= 8);
@@ -468,7 +466,7 @@ const bytes = (b) => crypto.createHash("sha256").update(b).digest("hex");
     await p.evaluate(() => {
       Object.defineProperty(navigator, "canShare", {
         configurable: true,
-        value: () => true,
+        value: () => !window.forceFallback,
       });
       Object.defineProperty(navigator, "share", {
         configurable: true,
@@ -495,22 +493,49 @@ const bytes = (b) => crypto.createHash("sha256").update(b).digest("hex");
       await p.waitForFunction(() => window.previewResult !== null);
       return p.evaluate(() => window.previewResult);
     };
-    const first = await handoff();
-    assert.deepEqual(first.keys, ["files"]);
-    assert.equal(first.type, "image/png");
-    assert.equal(first.hash, bytes(await download("#png")));
-    await p.check("#include");
-    const second = await handoff();
-    assert.deepEqual(second.keys, ["files", "text"]);
-    assert.equal(second.text, "https://github.com/levgrav/orbital/releases");
-    assert.equal(first.hash, second.hash);
-    await p.evaluate(() =>
-      Object.defineProperty(navigator, "canShare", {
-        configurable: true,
-        value: () => false,
-      }),
-    );
-    assert.equal(bytes(await download("#share")), first.hash);
+    const webAppUrl = "https://levgrav.github.io/lab/orbital/";
+    const link = p.locator("#linkText a");
+    for (const card of ["joint", "single"]) {
+      if (card === "single") {
+        await p.click("#info [data-close]");
+        await row().click();
+      }
+      assert.equal(
+        await p.locator("[data-extra]:checked").count(),
+        card === "joint" ? 1 : 0,
+      );
+      assert.equal(await p.isChecked("#include"), false);
+      const imageHash = bytes(await download("#png"));
+      for (const enabled of [true, false]) {
+        await p.setChecked("#include", enabled);
+        await p.evaluate(() => {
+          window.forceFallback = false;
+        });
+        const payload = await handoff();
+        assert.deepEqual(payload.keys, enabled ? ["files", "text"] : ["files"]);
+        assert.equal(payload.text, enabled ? webAppUrl : undefined);
+        assert.equal(payload.type, "image/png");
+        assert.equal(payload.hash, imageHash);
+
+        await p.evaluate(() => {
+          window.forceFallback = true;
+        });
+        assert.equal(bytes(await download("#share")), imageHash);
+        assert.equal(await link.isVisible(), enabled);
+        assert.equal(
+          (await p.innerText("#delivery")).includes("Copy the link"),
+          enabled,
+        );
+        if (enabled) {
+          assert.equal(await link.getAttribute("href"), webAppUrl);
+          assert.equal(await link.textContent(), webAppUrl);
+        }
+      }
+      console.log(
+        card,
+        "card passed native payload and download fallback checks with link on and off",
+      );
+    }
     await p.click("#info [data-close]");
     await tab("Progress");
     await p.selectOption("#person", { label: "Finley" });

@@ -2,6 +2,8 @@
 
 [Open Orbital](https://levgrav.github.io/lab/orbital/) · [Android releases](https://github.com/levgrav/orbital/releases)
 
+**Web v0.6.2-web.2** changes the optional link on single and joint cards to [Orbital Web](https://levgrav.github.io/lab/orbital/). The link stays off by default. Android continues to share its download page.
+
 **Web v0.6.2-web.1** brings the original port into line with [Android v0.6.2](https://github.com/levgrav/orbital/tree/a5257c14f4d468c522ba34efe0d6d5396b35c28d). This web correction leaves that APK unchanged. The same Orbital maintainer owns implementation, testing and release on both platforms. Keep portfolio changes scoped to `lab/orbital/`.
 
 ## Run and test
@@ -28,7 +30,7 @@ The first browser run starts a temporary loopback server. The second opens the p
 - Astronomical results and Space load `de440xy.eph` on demand (53,438,668 bytes, SHA-256 `31d0efabd661f51ef87da8d3600bdd3c7ba95def82dca19c278685c9315f19dd`). Levi Eby projected NASA/JPL DE440 onto the J2000 ecliptic. See [data provenance](https://github.com/levgrav/orbital#data-provenance). The original heliocentric longitude uses planetary system barycenters except Earth's center. The solver brackets within 0.46 periods and bisects to milliseconds. Dates outside 1550-01-01 00:00 through 2650-01-20 00:00 UTC and missing crossings use labeled mean estimates. Historical civil time, Delta T and future leap seconds limit accuracy.
 - `model.mjs` groups filtered celebrations by local day. Markers follow Android's event ID color hash, preserve duplicate colors and show three dots plus any remainder. Upcoming and the frequency chart include every repeat from now up to, but excluding, the same local time one calendar year later. Progress uses elapsed time for calendar alignment and angular travel when positions are available.
 - `space.mjs` follows `SolarTracks.kt` in both modes. It samples physical tracks, original positions and traveled arcs. The schematic map spaces rings evenly. The distance view uses projected AU. Both enlarge markers. The web map also accepts a custom noon UTC date.
-- `saturn.svg` transfers Android's `party_saturn.xml` paths. `art.mjs` translates `PartyArt.kt` and `card.mjs` translates `CardArtwork.kt` into SVG and canvas. Fonts and line breaks vary by platform. The original 1080-pixel card geometry supports up to 17 entries. Sharing always uses the preview canvas. Individual names and the message are editable without modifying events. The optional releases URL travels in accompanying text. A receiving app may discard that text.
+- `saturn.svg` transfers Android's `party_saturn.xml` paths. `art.mjs` translates `PartyArt.kt` and `card.mjs` translates `CardArtwork.kt` into SVG and canvas. Fonts and line breaks vary by platform. The original 1080-pixel card geometry supports up to 17 entries. Sharing always uses the preview canvas. Individual names and the message are editable without modifying events. The optional web app URL travels in accompanying text. A receiving app may discard that text.
 
 ## Fixtures
 

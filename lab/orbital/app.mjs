@@ -548,7 +548,7 @@ function foldLine(line) {
   return result;
 }
 
-const releases = "https://github.com/levgrav/orbital/releases";
+const webAppUrl = "https://levgrav.github.io/lab/orbital/";
 function detail(a) {
   const entries = choices(a, tracks(events, activePosition())).map(milestone);
   info.innerHTML = `<div class="bar"><small>${a.basis} · ${a.e.kind}</small><button data-close aria-label="Close">×</button></div>
@@ -567,7 +567,7 @@ function detail(a) {
         .join("")}</div>
       <label>Message on the card<textarea rows="2" maxlength="240" id="message">Wishing you a whole universe of joy!</textarea></label>
       <label class="check"><input type="checkbox" id="include"> Include the app link in share text</label>
-      <p class="sub" id="linkText" hidden>Share text · <a href="${releases}">${releases}</a></p>
+      <p class="sub" id="linkText" hidden>Share text · <a href="${webAppUrl}">${webAppUrl}</a></p>
     </div>
     <div class="card-preview"><canvas role="img"></canvas><p role="alert" id="problem"></p>
       <div class="line"><button id="share" class="cta">Share card</button><button id="png">Download PNG</button></div>
@@ -610,12 +610,16 @@ function detail(a) {
       $("#problem").textContent = e.message;
     }
   }
+  const delivery = $("#delivery");
+  const defaultNotice = delivery.textContent;
+  include.onchange = () => {
+    delivery.textContent = defaultNotice;
+  };
   info.oninput = draw;
   draw();
   // Snapshot the exact preview and optional text together on the user's gesture.
   function exportCard(send) {
-    const text = include.checked ? releases : null;
-    const delivery = $("#delivery");
+    const text = include.checked ? webAppUrl : null;
     canvas.toBlob(async (blob) => {
       if (!blob) {
         delivery.textContent = "Unable to create PNG. Try a smaller card.";
@@ -634,7 +638,7 @@ function detail(a) {
         }
         delivery.textContent =
           "Sharing unavailable. Downloading the PNG." +
-          (text ? " Copy the link above separately." : "");
+          (text ? " Copy the link separately from the share text." : "");
       }
       download(blob, "orbital.png");
     });
