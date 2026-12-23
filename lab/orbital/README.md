@@ -2,6 +2,8 @@
 
 [Open Orbital](https://levgrav.github.io/lab/orbital/) · [Android releases](https://github.com/levgrav/orbital/releases)
 
+**Web v0.6.2-web.3** gives the entry script a versioned URL so browsers fetch the current sharing code even with an older script in cache. Reloading keeps saved events. The link on the card still points to the canonical web address.
+
 **Web v0.6.2-web.2** changes the optional link on single and joint cards to [Orbital Web](https://levgrav.github.io/lab/orbital/). The link stays off by default. Android continues to share its download page.
 
 **Web v0.6.2-web.1** brings the original port into line with [Android v0.6.2](https://github.com/levgrav/orbital/tree/a5257c14f4d468c522ba34efe0d6d5396b35c28d). This web correction leaves that APK unchanged. The same Orbital maintainer owns implementation, testing and release on both platforms. Keep portfolio changes scoped to `lab/orbital/`.
@@ -47,6 +49,6 @@ Calendar export requests one alert a day before the selected occurrence. Actual 
 1. Agree on one feature version `X.Y.Z` and shared acceptance cases. Implement, test and release every new Orbital feature on **both** platforms. Document any browser or Android capability differences explicitly. Use a separate web revision suffix only for corrections against an already released Android reference.
 2. Keep the portable rules and synthetic fixtures synchronized. Compare the actual Kotlin and JavaScript outputs for both methods on all eight planets. Include leap days, gaps and overlaps, first-century dates, 1776, both DE440 boundaries, exact returns and a local day crossing a zone boundary. Check the ephemeris hash.
 3. Run the Android unit tests and signed build using the Android release guide. Run both local web tests above. Exercise the same fictional cases in the emulator and browser, including saved-data upgrades, calendar overflow, progress, sharing, reminders or calendar exports. Compare screenshots at narrow and desktop widths. Distinguish scheduled notifications from observed delivery.
-4. Increment Android versionCode, match versionName and the web display version, and record the Android source revision, credits, actual test coverage and remaining differences. Verify no-reply author and committer identities. Review the staged paths for unrelated changes, personal data and signing material.
+4. Increment Android versionCode, match versionName and the web display version, and record the Android source revision, credits, actual test coverage and remaining differences. Set the `app.mjs?v=` version in `index.html` to the displayed web version. Test an upgrade with a warm browser cache and existing fictional events. Verify no-reply author and committer identities. Review the staged paths for unrelated changes, personal data and signing material.
 5. In the same release window publish the signed Android prerelease and deploy Pages. Link both commits and release notes. Verify the installed emulator build, signing certificate continuity and anonymous APK checksum. Run the live browser check against the normal URL and compare deployed assets to the committed files. Record both results and screenshot locations.
 6. If one side fails, keep the feature open and repair that side or revert only the affected deployment. Preserve existing libraries, release assets and unrelated portfolio work.

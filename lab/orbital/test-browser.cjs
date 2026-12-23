@@ -21,7 +21,7 @@ const types = {
   eph: "application/octet-stream",
 };
 const server = http.createServer((req, res) => {
-  const file = req.url.slice(base.length) || "index.html",
+  const file = req.url.split("?")[0].slice(base.length) || "index.html",
     type = types[file.split(".").pop()];
   if (
     !req.url.startsWith(base) ||
@@ -113,6 +113,10 @@ const bytes = (b) => crypto.createHash("sha256").update(b).digest("hex");
     const names = ["Ari", "Bea", "Cora", "Drew", "Ellis"];
     await p.goto(url);
     await p.waitForSelector("nav button");
+    const version = (await p.innerText("main > p.sub")).match(/Orbital Web · v([\w.-]+)/)[1];
+    const entry = "app.mjs?v=" + version;
+    assert.equal(await p.getAttribute('script[type="module"]', "src"), entry);
+    assert(requests.includes("GET " + url + entry));
     await shotPage("welcome");
     for (const [i, name] of names.entries())
       await add(
@@ -365,7 +369,11 @@ const bytes = (b) => crypto.createHash("sha256").update(b).digest("hex");
     await p.waitForSelector(".grid", { timeout: 120000 });
     assert.equal(await p.inputValue("#mode"), "jpl");
     assert(
-      requests.every((s) => s.startsWith("GET " + url) && !/[?#]/.test(s)),
+      requests.every(
+        (s) =>
+          s === "GET " + url + entry ||
+          (s.startsWith("GET " + url) && !/[?#]/.test(s)),
+      ),
     );
     console.log(
       "Unique requests",
@@ -529,6 +537,7 @@ const bytes = (b) => crypto.createHash("sha256").update(b).digest("hex");
         if (enabled) {
           assert.equal(await link.getAttribute("href"), webAppUrl);
           assert.equal(await link.textContent(), webAppUrl);
+          await p.locator("#info").screenshot({ path: shot(card + "-link") });
         }
       }
       console.log(
