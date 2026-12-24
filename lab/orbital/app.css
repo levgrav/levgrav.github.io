@@ -19,7 +19,7 @@ body {
   max-width: 1080px;
   margin: 0 auto;
   padding-top: env(safe-area-inset-top, 0px);
-  padding-bottom: max(var(--nav-space), env(safe-area-inset-bottom, 0px));
+  padding-bottom: max(var(--dock-space), env(safe-area-inset-bottom, 0px));
   display: grid;
   grid-template-columns: minmax(0, 1fr);
   grid-template-rows: auto 1fr;
@@ -35,8 +35,15 @@ main {
 }
 header {
   grid-column: 1 / -1;
+  display: grid;
+  grid-template-columns: 1fr auto 1fr;
+  gap: 12px;
+  align-items: center;
+  padding: 15px 0;
 }
-header,
+header a {
+  justify-self: start;
+}
 .bar,
 .row,
 .hero,
@@ -46,9 +53,6 @@ header,
   justify-content: space-between;
   gap: 12px;
   flex-wrap: wrap;
-}
-header {
-  padding: 15px 0;
 }
 header strong {
   display: flex;
@@ -138,20 +142,55 @@ svg {
   width: 100%;
   display: block;
 }
-/* One set of destinations. Mobile reserves the bar's rendered height, including
-   wrapped text and the home indicator. A wide window has room for a sticky rail. */
+/* Keep focused and end-of-page controls clear of the entire dock. */
 html {
-  --nav-space: var(
-    --nav-height,
-    calc(4.5rem + env(safe-area-inset-bottom, 0px))
+  --dock-space: var(
+    --dock-height,
+    calc(9rem + env(safe-area-inset-bottom, 0px))
   );
   scroll-padding-block: max(8px, env(safe-area-inset-top, 0px))
-    calc(var(--nav-space) + 8px);
+    calc(var(--dock-space) + 8px);
 }
-nav {
+.dock {
   position: fixed;
   inset: auto 0 0;
   z-index: 2;
+  display: flex;
+  flex-direction: column-reverse;
+  background: #15132a;
+  box-shadow: 0 -6px 14px #15132acc;
+}
+#add {
+  align-self: flex-end;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 12px;
+  margin: 12px calc(16px + env(safe-area-inset-right, 0px)) 16px 0;
+  max-width: calc(
+    100% - 32px - env(safe-area-inset-left, 0px) -
+      env(safe-area-inset-right, 0px)
+  );
+  min-height: 56px;
+  padding: 10px 20px 10px 16px;
+  border: 0;
+  border-radius: 16px;
+  box-shadow: 0 4px 10px #09071c55;
+  color: #15132a;
+  font-size: 0.9rem;
+  font-weight: 700;
+}
+#add span {
+  font-size: 1.32rem;
+  line-height: 1;
+}
+#add:hover {
+  background: #ffd1bb;
+}
+#add:active {
+  background: #ffb093;
+}
+nav {
   display: grid;
   grid-template-columns: repeat(5, minmax(0, 1fr));
   padding: 6px env(safe-area-inset-right, 0px)
@@ -218,9 +257,32 @@ nav button[aria-current] span {
     grid-template-columns: 1.12fr 1.2fr 0.88fr 0.94fr 0.86fr;
   }
 }
+@media (max-height: 31rem) {
+  #add {
+    min-height: 44px;
+    margin-block: 6px 8px;
+    padding-block: 6px;
+  }
+}
 @media (min-width: 38rem) and (max-height: 31rem) {
+  /* Shallow windows have room for the action alongside the tabs. */
+  .dock {
+    flex-direction: row;
+    background: var(--card);
+    padding: 0 env(safe-area-inset-right, 0px) env(safe-area-inset-bottom, 0px)
+      env(safe-area-inset-left, 0px);
+  }
+  #add {
+    align-self: center;
+    margin: 4px 8px 4px 4px;
+    gap: 6px;
+    padding-inline: 10px;
+    font-size: 0.8125rem;
+  }
   nav {
-    padding-block: 2px calc(2px + env(safe-area-inset-bottom, 0px));
+    flex: 1;
+    padding: 2px 0;
+    box-shadow: none;
   }
   nav button {
     flex-direction: row;
@@ -235,28 +297,48 @@ nav button[aria-current] span {
 }
 @media (min-width: 64rem) and (min-height: 31.01rem) {
   html {
-    --nav-space: 0px;
+    --dock-space: 0px;
   }
   body {
     max-width: 1204px;
     grid-template-columns: 6.25rem minmax(0, 1fr);
     column-gap: 24px;
   }
-  nav {
+  .dock {
     position: sticky;
-    inset: 16px auto auto;
+    inset: max(16px, env(safe-area-inset-top, 0px)) auto auto;
     align-self: start;
-    grid-template-columns: minmax(0, 1fr);
-    gap: 6px;
-    max-height: calc(100dvh - 32px);
+    flex-direction: column;
+    gap: 12px;
+    max-height: calc(
+      100dvh - 32px - env(safe-area-inset-top, 0px) -
+        env(safe-area-inset-bottom, 0px)
+    );
     overflow-y: auto;
     border: 1px solid #ffffff15;
     border-radius: 24px;
-    padding: 12px 6px;
+    background: var(--card);
+    padding: 10px 6px;
+    box-shadow: none;
+  }
+  nav {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 6px;
+    padding: 0;
+    box-shadow: none;
+  }
+  #add {
+    flex-direction: column;
+    align-self: stretch;
+    gap: 2px;
+    margin: 0;
+    max-width: 100%;
+    padding: 8px 2px;
+    font-size: 0.8125rem;
     box-shadow: none;
   }
   nav button {
-    min-height: 4.5rem;
+    min-height: clamp(3rem, 12dvh, 4.5rem);
     font-size: 0.8125rem;
   }
 }

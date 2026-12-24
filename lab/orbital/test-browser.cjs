@@ -87,7 +87,9 @@ const bytes = (b) => crypto.createHash("sha256").update(b).digest("hex");
     };
     const nav = p.getByRole("navigation", { name: "Orbital sections" });
     const destinations = ["Calendar", "Upcoming", "Orbits", "People", "Space"];
+    const addAction = p.getByRole("button", { name: "Add event", exact: true });
     const current = async (name) => {
+      assert.equal(await addAction.count(), name === "Space" ? 0 : 1);
       assert.deepEqual(
         await nav
           .locator('[aria-current="page"]')
@@ -122,7 +124,30 @@ const bytes = (b) => crypto.createHash("sha256").update(b).digest("hex");
           box.y + box.height <= height + 1,
       );
       if (rail) assert(box.x + box.width < main.x);
-      else assert(Math.abs(box.y + box.height - height) <= 1);
+      else {
+        const dock = await p.locator(".dock").boundingBox();
+        assert(Math.abs(dock.y + dock.height - height) <= 1);
+      }
+      const action = await addAction.boundingBox();
+      assert(action.width >= 44 && action.height >= 44);
+      assert(
+        action.x >= 0 &&
+          action.y >= 0 &&
+          action.x + action.width <= width &&
+          action.y + action.height <= height,
+      );
+      if (rail) {
+        assert(
+          action.y >= box.y + box.height && action.x + action.width < main.x,
+        );
+      } else if (width >= 608 && height <= 496) {
+        assert(action.x >= box.x + box.width && action.y >= box.y);
+      } else {
+        assert(
+          action.y + action.height < box.y &&
+            Math.abs(width - action.x - action.width - 16) < 1,
+        );
+      }
       let end = 0;
       for (const name of destinations) {
         const button = nav.getByRole("button", { name, exact: true });
@@ -207,6 +232,16 @@ const bytes = (b) => crypto.createHash("sha256").update(b).digest("hex");
     assert(requests.includes("GET " + url + entry));
     await shotPage("welcome");
     await checkNav("Calendar", true);
+    assert.equal(await p.locator("#add").count(), 1);
+    assert.equal(await p.locator("header button, .empty button").count(), 0);
+    assert.equal(await addAction.getAttribute("aria-haspopup"), "dialog");
+    await addAction.focus();
+    await p.keyboard.press("Enter");
+    await p.getByRole("dialog", { name: "Add event" }).waitFor();
+    await p.fill("[name=title]", "Canceled draft");
+    await p.keyboard.press("Escape");
+    assert.equal(await p.evaluate(() => document.activeElement.id), "add");
+    await current("Calendar");
     await nav.getByRole("button", { name: "Calendar" }).focus();
     await p.keyboard.press("ArrowRight");
     await current("Calendar");
@@ -401,7 +436,19 @@ const bytes = (b) => crypto.createHash("sha256").update(b).digest("hex");
       window.scrollTo(0, document.documentElement.scrollHeight),
     );
     const lastControl = await p.locator("summary").boundingBox();
-    assert(lastControl.y + lastControl.height <= (await nav.boundingBox()).y);
+    assert(
+      lastControl.y + lastControl.height <= (await addAction.boundingBox()).y,
+    );
+    const bottom = await p.evaluate(() => scrollY);
+    assert(bottom > 0);
+    await addAction.click();
+    assert.equal(await p.inputValue("[name=title]"), "");
+    await p.click("#editor [data-close]");
+    await current("Calendar");
+    assert.equal(await p.evaluate(() => scrollY), bottom);
+    console.log(
+      "Add event placement, keyboard activation, dismissal and focus restoration passed",
+    );
     await tab("Upcoming");
     assert.equal(await p.evaluate(() => scrollY), 0);
     await tab("Calendar");

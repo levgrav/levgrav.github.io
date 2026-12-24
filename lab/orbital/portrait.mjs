@@ -1,4 +1,4 @@
-import { catalog } from "./catalog.mjs?v=0.8.2-web.1";
+import { catalog } from "./catalog.mjs?v=0.8.2-web.2";
 
 // Degrees from the orbit normal. Portraits only. See README for sources.
 const tilts = {

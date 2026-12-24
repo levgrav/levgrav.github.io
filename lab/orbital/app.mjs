@@ -1,12 +1,12 @@
-import { catalog, defaults, selection } from "./catalog.mjs?v=0.8.2-web.1";
+import { catalog, defaults, selection } from "./catalog.mjs?v=0.8.2-web.2";
 import {
   names,
   colors,
   orbit,
   kernel,
   withHorizons,
-} from "./core.mjs?v=0.8.2-web.1";
-import { mascot } from "./art.mjs?v=0.8.2-web.1";
+} from "./core.mjs?v=0.8.2-web.2";
+import { mascot } from "./art.mjs?v=0.8.2-web.2";
 import {
   esc,
   opts,
@@ -17,19 +17,19 @@ import {
   tracks,
   between,
   choices,
-} from "./model.mjs?v=0.8.2-web.1";
-import { space } from "./space.mjs?v=0.8.2-web.1";
-import { milestone, drawCard } from "./card.mjs?v=0.8.2-web.1";
+} from "./model.mjs?v=0.8.2-web.2";
+import { space } from "./space.mjs?v=0.8.2-web.2";
+import { milestone, drawCard } from "./card.mjs?v=0.8.2-web.2";
 
-import { setupZonePicker } from "./zones.mjs?v=0.8.2-web.1";
-import { openLibrary } from "./storage.mjs?v=0.8.2-web.1";
-import { loadAsset } from "./assets.mjs?v=0.8.2-web.1";
+import { setupZonePicker } from "./zones.mjs?v=0.8.2-web.2";
+import { openLibrary } from "./storage.mjs?v=0.8.2-web.2";
+import { loadAsset } from "./assets.mjs?v=0.8.2-web.2";
 import {
   webAppUrl,
   download,
   calendarFile,
   deliverCard,
-} from "./exports.mjs?v=0.8.2-web.1";
+} from "./exports.mjs?v=0.8.2-web.2";
 
 // A static Pages document cannot set frame-ancestors in HTTP response headers.
 if (window.self !== window.top) {
@@ -194,20 +194,21 @@ $("#remove").onclick = async () => {
 document.addEventListener("click", (e) => {
   if (e.target.hasAttribute("data-close")) e.target.closest("dialog").close();
 });
-const navigation = $("nav");
+const dock = $(".dock"),
+  navigation = $("nav");
 navigation.innerHTML = Object.entries(views)
   .map(
     ([label, [icon]]) =>
       `<button type="button" aria-controls="view" data-view="${label}"><span aria-hidden="true">${icon}</span>${label}</button>`,
   )
   .join("");
-// Keep the last control reachable even with a home indicator or enlarged text.
+// Reserve space for both the tabs and the action, even when text wraps.
 new ResizeObserver(() => {
   document.documentElement.style.setProperty(
-    "--nav-height",
-    navigation.offsetHeight + "px",
+    "--dock-height",
+    dock.offsetHeight + "px",
   );
-}).observe(navigation, { box: "border-box" });
+}).observe(dock, { box: "border-box" });
 
 function navigate(destination) {
   if (destination !== view) {
@@ -491,6 +492,7 @@ function render() {
     else button.removeAttribute("aria-current");
   }
   const [, planet, title, subtitle] = views[view];
+  $("#add").hidden = view === "Space";
   $(".hero").hidden = view === "Space";
   $("h1").textContent = title;
   $("#subtitle").textContent = subtitle;
@@ -502,8 +504,7 @@ function render() {
   if (view === "Space") return space(output, events, position, filter, enabled);
   if (!events.length) {
     output.innerHTML =
-      '<div class="panel empty"><h2>When is your next birthday on Mars?</h2><p>Start with a birthday or anniversary. Your dates stay in this browser.</p><button class="cta">Add your first event</button></div>';
-    $(".empty button").onclick = () => edit();
+      '<div class="panel empty"><h2>When is your next birthday on Mars?</h2><p>Choose <strong>+ Add event</strong> to start with a birthday or anniversary. Your dates stay in this browser.</p></div>';
     return;
   }
   if (view === "People") {

@@ -1,6 +1,6 @@
-import table from "./zone-data.mjs?v=0.8.2-web.1";
-import { orbit } from "./core.mjs?v=0.8.2-web.1";
-import { validDate } from "./model.mjs?v=0.8.2-web.1";
+import table from "./zone-data.mjs?v=0.8.2-web.2";
+import { orbit } from "./core.mjs?v=0.8.2-web.2";
+import { validDate } from "./model.mjs?v=0.8.2-web.2";
 
 const normalize = (s) =>
   s

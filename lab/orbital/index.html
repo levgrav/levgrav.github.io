@@ -14,17 +14,28 @@
     <meta name="theme-color" content="#15132a" />
     <title>Orbital · Planetary celebrations</title>
     <link rel="icon" href="saturn.svg" type="image/svg+xml" />
-    <link rel="stylesheet" href="app.css?v=0.8.2-web.1" />
-    <script type="module" src="app.mjs?v=0.8.2-web.1"></script>
+    <link rel="stylesheet" href="app.css?v=0.8.2-web.2" />
+    <script type="module" src="app.mjs?v=0.8.2-web.2"></script>
   </head>
   <body>
     <header>
-      <a href="../index.html">← Lab</a
-      ><strong
+      <a href="../index.html">← Lab</a>
+      <strong
         ><img src="saturn.svg" width="42" height="42" alt="" />Orbital</strong
-      ><button id="add" class="cta">＋ Add event</button>
+      >
     </header>
-    <nav aria-label="Orbital sections"></nav>
+    <div class="dock">
+      <nav aria-label="Orbital sections"></nav>
+      <button
+        id="add"
+        class="cta"
+        type="button"
+        aria-haspopup="dialog"
+        aria-controls="editor"
+      >
+        <span aria-hidden="true">+</span> Add event
+      </button>
+    </div>
     <main>
       <div class="hero">
         <div>
@@ -50,7 +61,7 @@
       <div id="filters" class="bar"></div>
       <div id="view"></div>
       <p class="sub">
-        Orbital Web &middot; v0.8.2-web.1 &middot; Android v0.8.2 &middot;
+        Orbital Web &middot; v0.8.2-web.2 &middot; Android v0.8.2 &middot;
         <a
           href="https://github.com/levgrav/levgrav.github.io/blob/main/lab/orbital/README.md"
           >Version notes</a
@@ -93,7 +104,7 @@
         >
       </details>
     </main>
-    <dialog id="editor">
+    <dialog id="editor" aria-labelledby="heading">
       <form method="dialog" id="entry" autocomplete="off" spellcheck="false">
         <div class="bar">
           <h2 id="heading">Add event</h2>

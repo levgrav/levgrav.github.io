@@ -1,5 +1,5 @@
-import { portraitRotation, patterns } from "./portrait.mjs?v=0.8.2-web.1";
-import { colors } from "./core.mjs?v=0.8.2-web.1";
+import { portraitRotation, patterns } from "./portrait.mjs?v=0.8.2-web.2";
+import { colors } from "./core.mjs?v=0.8.2-web.2";
 
 // Direct SVG translation of PartyArt.kt in its original 100-unit coordinates.
 let nextId = 0;
