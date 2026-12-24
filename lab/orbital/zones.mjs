@@ -1,6 +1,6 @@
-import table from "./zone-data.mjs?v=0.8.1";
-import { orbit } from "./core.mjs?v=0.8.1";
-import { validDate } from "./model.mjs?v=0.8.1";
+import table from "./zone-data.mjs?v=0.8.2";
+import { orbit } from "./core.mjs?v=0.8.2";
+import { validDate } from "./model.mjs?v=0.8.2";
 
 const normalize = (s) =>
   s
@@ -29,12 +29,16 @@ function supported(id) {
 // Display names describe places. The exact ID, including a legacy spelling, is the stored value.
 const places = [];
 for (const line of table.trimEnd().split(/\r?\n/)) {
-  const [id, label, region, terms, alt] = line.split("|");
+  const [id, label, region, terms, alt, lat, lon, primary] = line.split("|");
   const aliases = alt.split(" ").filter(Boolean);
   const place = {
     id,
     label,
     region,
+    canonical: id,
+    country: normalize(label.split(", ").at(-1)),
+    point: lat ? [+lat, +lon] : null,
+    primary: primary === "1",
     keys: normalize([label, region, terms, id, ...aliases].join(" ")),
   };
   for (const key of [id, ...aliases]) {
@@ -49,7 +53,7 @@ export function describeZone(id) {
   const place = known.get(id.toLowerCase());
   return place
     ? { ...place, id }
-    : { id, label: id, region: "", keys: normalize(id) };
+    : { id, canonical: id, label: id, region: "", keys: normalize(id) };
 }
 
 const pad = (n) => String(n).padStart(2, "0");
@@ -97,6 +101,51 @@ function wantedOffset(raw) {
   );
 }
 
+// IANA city coordinates in arcseconds. This haversine ranks geographic ties
+// without asking for device location or making a network request.
+function distance(a, b) {
+  if (!a || !b) return 2;
+  const rad = Math.PI / (180 * 3600);
+  const lat = Math.sin(((b[0] - a[0]) * rad) / 2),
+    lon = Math.sin(((b[1] - a[1]) * rad) / 2);
+  return lat * lat + Math.cos(a[0] * rad) * Math.cos(b[0] * rad) * lon * lon;
+}
+
+function nearby(home, saved, seconds) {
+  const base = seconds(home.id);
+  if (!Number.isFinite(base)) return [];
+  const used = new Set([base, seconds(saved.id)]);
+  const choices = [];
+  for (const p of places) {
+    const offset = seconds(p.id);
+    if (!Number.isFinite(offset) || used.has(offset)) continue;
+    choices.push({
+      p,
+      offset,
+      delta: Math.abs(offset - base),
+      local: p.country === home.country,
+      distance: distance(home.point, p.point),
+    });
+  }
+  // Keep this ordering in sync with ZoneDirectory.browse. Stable ties stay alphabetical.
+  choices.sort(
+    (a, b) =>
+      a.delta - b.delta ||
+      Number(b.local) - Number(a.local) ||
+      (a.local ? Number(b.p.primary) - Number(a.p.primary) : 0) ||
+      a.distance - b.distance ||
+      Number(!a.p.region) - Number(!b.p.region),
+  );
+  const result = [];
+  for (const { p, offset } of choices) {
+    if (used.has(offset)) continue;
+    used.add(offset);
+    result.push({ ...p, nearby: true });
+    if (result.length === 3) break;
+  }
+  return result;
+}
+
 export function zoneResults(query, current, device, seconds) {
   const raw = query.trim();
   const phrase = normalize(raw);
@@ -106,12 +155,15 @@ export function zoneResults(query, current, device, seconds) {
   const result = [];
   const seen = new Set();
   function add(p) {
-    if (!seen.has(p.id)) result.push(p);
-    seen.add(p.id);
+    if (!seen.has(p.canonical)) result.push(p);
+    seen.add(p.canonical);
   }
   if (!raw) {
-    add(describeZone(device));
-    add(describeZone(current));
+    const home = describeZone(device),
+      saved = describeZone(current);
+    if (home.canonical !== saved.canonical) add(home);
+    add(saved);
+    for (const place of nearby(home, saved, seconds)) add(place);
   } else if (raw.includes("/") || /^(UTC|GMT)$/i.test(raw)) {
     // Allow full, supported IANA IDs, including aliases and Etc/GMT's reversed sign.
     const typed = raw.replaceAll(" ", "_");
@@ -127,9 +179,7 @@ export function zoneResults(query, current, device, seconds) {
   else if (!phrase) matches = [];
   else {
     // Prefer whole countries and words, so EST does not also find every CEST or West.
-    matches = places.filter(
-      (p) => normalize(p.label.split(", ").at(-1)) === phrase,
-    );
+    matches = places.filter((p) => p.country === phrase);
     if (!matches.length)
       matches = places.filter((p) => normalize(p.region) === phrase);
     if (!matches.length)
@@ -155,7 +205,7 @@ export function setupZonePicker(form) {
     list = byId("zoneList"),
     status = byId("zoneCount");
   const hidden = form.elements.namedItem("zone");
-  let device, date, time, now, offsets;
+  let device, deviceKey, date, time, now, offsets;
   function readDate() {
     date = form.date.value;
     time = form.time.value;
@@ -196,7 +246,7 @@ export function setupZonePicker(form) {
       .filter(Boolean)
       .join(" · ");
     const chosen = place.id === hidden.value;
-    const detected = place.id === device;
+    const detected = place.canonical === deviceKey;
     tags.textContent = [
       detected ? "Browser zone" : "",
       chosen && button.dataset.zone ? "Selected" : "",
@@ -221,11 +271,19 @@ export function setupZonePicker(form) {
         ? "No matches. Try a city, country or full zone ID."
         : results.length + (results.length === 1 ? " result" : " results");
     const rows = document.createDocumentFragment();
+    let inNearby = false;
     for (const place of results) {
+      if (Boolean(place.nearby) !== inNearby) {
+        inNearby = !inNearby;
+        const heading = document.createElement("h3");
+        heading.textContent = inNearby ? "Nearby offsets" : "More cities · A–Z";
+        rows.append(heading);
+      }
       const button = document.createElement("button");
       button.type = "button";
       button.dataset.zone = place.id;
       button.className = "zoneRow";
+      if (place.nearby) button.dataset.nearby = "";
       fill(button, place);
       rows.append(button);
     }
@@ -258,9 +316,13 @@ export function setupZonePicker(form) {
       e.preventDefault();
       list.firstElementChild?.focus();
     } else if (el.parentNode === list) {
+      const adjacent = (key) => {
+        const sibling = el[key];
+        return sibling?.tagName === "H3" ? sibling[key] : sibling;
+      };
       const next = {
-        ArrowDown: el.nextElementSibling,
-        ArrowUp: el.previousElementSibling || search,
+        ArrowDown: adjacent("nextElementSibling"),
+        ArrowUp: adjacent("previousElementSibling") || search,
         Home: list.firstElementChild,
         End: list.lastElementChild,
       }[e.key];
@@ -280,6 +342,7 @@ export function setupZonePicker(form) {
   form.time.addEventListener("input", update);
   return (saved) => {
     device = Intl.DateTimeFormat().resolvedOptions().timeZone || "UTC";
+    deviceKey = describeZone(device).canonical;
     hidden.value = saved || device;
     update();
   };

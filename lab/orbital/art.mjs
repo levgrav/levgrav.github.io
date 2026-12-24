@@ -1,5 +1,5 @@
-import { obliquity, patterns } from "./portrait.mjs?v=0.8.1";
-import { colors } from "./core.mjs?v=0.8.1";
+import { portraitRotation, patterns } from "./portrait.mjs?v=0.8.2";
+import { colors } from "./core.mjs?v=0.8.2";
 
 // Direct SVG translation of PartyArt.kt in its original 100-unit coordinates.
 let nextId = 0;
@@ -43,7 +43,7 @@ export function mascot(p, party = true) {
   return `<svg class="mascot" viewBox="0 0 100 100" aria-hidden="true" fill="#141127">
     <clipPath id="${id}"><circle cx="50" cy="59" r="29"/></clipPath>
     ${p >= 13 ? `<path d="M95 22L56 58" stroke="${color}" stroke-width="17" opacity=".4"/><path d="M96 33L52 60" stroke="#fff5dd" stroke-width="5"/><path d="M84 18L60 49" stroke="${color}" stroke-width="4"/><circle cx="94" cy="48" r="2" fill="#fff5dd"/>` : ""}
-    <g transform="rotate(${-(obliquity(p) ?? 0)} 50 ${party ? 50 : 59})">
+    <g transform="rotate(${portraitRotation(p)} 50 ${party ? 50 : 59})">
     ${ring ? `<ellipse cx="50" cy="59" rx="45" ry="15" fill="none" stroke="${color}" stroke-width="5" opacity=".7"/>` : ""}
     <circle cx="50" cy="59" r="29" fill="${color}"/>
     <g clip-path="url(#${id})">${features}<circle cx="38" cy="39" r="14" fill="white" opacity=".2"/></g>

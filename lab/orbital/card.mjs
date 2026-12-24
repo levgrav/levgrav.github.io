@@ -1,5 +1,5 @@
-import { obliquity, portraitStars } from "./portrait.mjs?v=0.8.1";
-import { colors, names } from "./core.mjs?v=0.8.1";
+import { portraitRotation, portraitStars } from "./portrait.mjs?v=0.8.2";
+import { colors, names } from "./core.mjs?v=0.8.2";
 
 // Match CelebrationCards.kt. Never give the renderer an event or an original date.
 export function milestone({ e, p, n }) {
@@ -164,7 +164,7 @@ export function drawCard(canvas, items, message) {
       spark(129, -125, 12, mint);
       c.restore();
     }
-    c.rotate(rad(-(obliquity(p) ?? 0)));
+    c.rotate(rad(portraitRotation(p)));
     c.translate(0, 32);
     ring(false);
     dot(0, 6, 101, "#22183a44");

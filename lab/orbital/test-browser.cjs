@@ -173,7 +173,28 @@ const bytes = (b) => crypto.createHash("sha256").update(b).digest("hex");
     await p
       .locator("#zonePicker")
       .screenshot({ path: shot("time-zone-desktop") });
+    const nearbyRows = p.locator("#zoneList [data-nearby]");
+    assert.deepEqual(
+      await nearbyRows.evaluateAll((rows) => rows.map((el) => el.dataset.zone)),
+      ["America/Indiana/Indianapolis", "America/Denver", "America/Phoenix"],
+    );
+    await mobile();
+    await shotPage("nearby-mobile");
+    await desktop();
+    await p.keyboard.press("ArrowDown");
+    await p.keyboard.press("ArrowDown");
+    assert.equal(
+      await p.evaluate(() => document.activeElement.dataset.zone),
+      "America/Indiana/Indianapolis",
+    );
+    await p.keyboard.press("ArrowUp");
+    assert.equal(
+      await p.evaluate(() => document.activeElement.dataset.zone),
+      "America/Chicago",
+    );
+    await p.keyboard.press("ArrowUp");
     await p.fill("#zoneSearch", "PST");
+    assert.equal(await p.locator("#zoneList h3").count(), 0);
     assert.match(
       await firstZone.innerText(),
       /Los Angeles, California, United States/,
@@ -185,6 +206,19 @@ const bytes = (b) => crypto.createHash("sha256").update(b).digest("hex");
     await p.fill("[name=date]", "20250102");
     assert.match(await p.innerText("#zoneSummary"), /UTC−08:00/);
     await mobile();
+    await p.click("#chooseZone");
+    assert.equal(await nearbyRows.count(), 3);
+    assert.equal(
+      await p.locator('#zoneList [data-zone="America/Los_Angeles"]').count(),
+      1,
+    );
+    await nearbyRows.first().click();
+    assert.equal(
+      await p.inputValue("[name=zone]"),
+      "America/Indiana/Indianapolis",
+    );
+    await p.click("#chooseZone");
+    await p.locator('#zoneList [data-zone="America/Los_Angeles"]').click();
     await p.click("#chooseZone");
     await p.fill("#zoneSearch", "no such place 42");
     assert.equal(await p.locator("#zoneList button").count(), 0);
@@ -521,8 +555,19 @@ const bytes = (b) => crypto.createHash("sha256").update(b).digest("hex");
     assert.equal(await p.locator("[data-body]:checked").count(), 8);
     const picker = p.locator("#bodyPicker");
     assert.equal(await picker.locator(".pick svg").count(), 18);
-    assert.match(await picker.innerText(), /Axial tilt 177\.4° · retrograde/);
-    assert.match(await picker.innerText(), /Tilt not shown/);
+    assert.doesNotMatch(
+      await picker.innerText(),
+      /axial tilt|tilt not shown|retrograde/i,
+    );
+    const leans = await picker
+      .locator(".pick svg > g[transform]")
+      .evaluateAll((nodes) =>
+        nodes.map((n) => parseFloat(n.getAttribute("transform").slice(7))),
+      );
+    assert.deepEqual(
+      leans.slice(0, 8),
+      [-0.034, 177.4, -23.4, 25.2, 3.1, -26.7, 97.8, -28.3],
+    );
     assert.equal(
       await picker
         .locator(".pick svg path[stroke-width='1.8']")

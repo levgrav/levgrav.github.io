@@ -1,4 +1,4 @@
-import { library } from "./model.mjs?v=0.8.1";
+import { library } from "./model.mjs?v=0.8.2";
 
 // One snapshot per tab. A failed read must never become an empty-library write.
 export function openLibrary(storage, warn, locks) {

@@ -1,4 +1,4 @@
-import { catalog } from "./catalog.mjs?v=0.8.1";
+import { catalog } from "./catalog.mjs?v=0.8.2";
 
 // Degrees from the orbit normal. Portraits only. See README for sources.
 const tilts = {
@@ -25,11 +25,19 @@ export function obliquity(p) {
   return tilts[catalog[p].id];
 }
 
-export function tiltLabel(p) {
-  const angle = obliquity(p);
-  return angle == null
-    ? "Tilt not shown"
-    : "Axial tilt " + angle + "°" + (angle > 90 ? " · retrograde" : "");
+// A portrait has no fixed observer. Only the direction on the page varies.
+const clockwise = new Set([
+  "VENUS",
+  "MARS",
+  "JUPITER",
+  "URANUS",
+  "PLUTO",
+  "TEMPEL",
+]);
+export function portraitRotation(p) {
+  const magnitude = obliquity(p);
+  if (magnitude == null) return 0;
+  return clockwise.has(catalog[p].id) ? magnitude : -magnitude;
 }
 
 // Keep in sync with PortraitStars. Never seed artwork with event data.

@@ -411,6 +411,32 @@ import { offsetAt, zoneResults, utcLabel, describeZone } from "./zones.mjs";
   const all = find("");
   assert.equal(all[0].id, device);
   assert.equal(all[1].id, current);
+  const browse = (day, home = device, saved = home) =>
+    zoneResults("", saved, home, (id) => offsetAt(id, day, "12:00"));
+  const nearby = (rows) => rows.filter((p) => p.nearby).map((p) => p.id);
+  const july = browse("2025-07-02");
+  const east = "America/Indiana/Indianapolis";
+  assert.deepEqual(nearby(july), [east, "America/Denver", "America/Phoenix"]);
+  assert.deepEqual(nearby(browse("2025-01-02")), [
+    east,
+    "America/Denver",
+    "America/Los_Angeles",
+  ]);
+  assert.equal(july[4].id, "Africa/Abidjan");
+  assert.deepEqual(nearby(browse("2025-07-02", "Asia/Kathmandu")), [
+    "Asia/Thimphu",
+    "Asia/Kolkata",
+    "Asia/Yangon",
+  ]);
+  assert.equal(nearby(browse("1776-07-04")).length, 3);
+  assert.equal(nearby(find("India")).length, 0);
+  assert.equal(nearby(zoneResults("", current, device, () => null)).length, 0);
+  assert.equal(nearby(zoneResults("", current, device, () => 0)).length, 0);
+  assert.equal(new Set(all.slice(0, 5).map((p) => offsets(p.id))).size, 5);
+  assert.equal(new Set(all.map((p) => p.canonical)).size, all.length);
+  const same = browse("2025-07-02", device, "US/Central");
+  assert.equal(same[0].id, "US/Central");
+  assert.equal(same.filter((p) => p.canonical === device).length, 1);
   assert.equal(describeZone(current).label, "New York, NY, United States");
   assert.equal(new Set(ids("")).size, all.length);
   assert(all.length > 380);
@@ -481,7 +507,12 @@ import { offsetAt, zoneResults, utcLabel, describeZone } from "./zones.mjs";
 }
 
 // Same coordinates as BodyPortraitTest. The artwork must not depend on any private fields.
-import { patterns, portraitStars, obliquity, tiltLabel } from "./portrait.mjs";
+import {
+  patterns,
+  portraitStars,
+  obliquity,
+  portraitRotation,
+} from "./portrait.mjs";
 import { mascot } from "./art.mjs";
 const angles = [
   0.034,
@@ -504,8 +535,11 @@ const angles = [
   null,
 ];
 assert.deepEqual(bodyIndices.map(obliquity), angles);
-assert.equal(tiltLabel(6), "Axial tilt 97.8° · retrograde");
-assert.equal(tiltLabel(13), "Tilt not shown");
+const signs = [-1, 1, -1, 1, 1, -1, 1, -1, -1, 1, 0, 0, 0, 0, 0, -1, 1, 0];
+for (const p of bodyIndices) {
+  assert.equal(Math.abs(portraitRotation(p)), angles[p] ?? 0);
+  assert.equal(portraitRotation(p), signs[p] * (angles[p] ?? 0));
+}
 assert.equal(new Set(patterns.map((a) => a[0].join())).size, catalog.length);
 assert.deepEqual(
   bodyIndices.map((p) => {
@@ -514,7 +548,11 @@ assert.deepEqual(
       const svg = mascot(p, party);
       assert(
         svg.includes(
-          "rotate(" + -(angles[p] ?? 0) + " 50 " + (party ? 50 : 59) + ")",
+          "rotate(" +
+            signs[p] * (angles[p] ?? 0) +
+            " 50 " +
+            (party ? 50 : 59) +
+            ")",
         ),
       );
       assert(!svg.includes("NaN"));

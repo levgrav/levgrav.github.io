@@ -834,6 +834,11 @@ article.row button {
   min-height: 64px;
   padding: 4px;
 }
+#zoneList h3 {
+  font-size: 0.92rem;
+  margin: 12px 6px 8px;
+  color: var(--violet);
+}
 #zoneList button {
   margin-bottom: 6px;
   min-height: 48px;
