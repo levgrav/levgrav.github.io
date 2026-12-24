@@ -1,6 +1,6 @@
-import { catalog, defaults, selection } from "./catalog.mjs?v=0.7.1";
-import { names, colors, orbit, kernel, withHorizons } from "./core.mjs?v=0.7.1";
-import { mascot } from "./art.mjs?v=0.7.1";
+import { catalog, defaults, selection } from "./catalog.mjs?v=0.7.2";
+import { names, colors, orbit, kernel, withHorizons } from "./core.mjs?v=0.7.2";
+import { mascot } from "./art.mjs?v=0.7.2";
 import {
   esc,
   opts,
@@ -8,17 +8,30 @@ import {
   localDate,
   yearEnd,
   validDate,
-  library,
   tracks,
   between,
   choices,
-} from "./model.mjs?v=0.7.1";
-import { space } from "./space.mjs?v=0.7.1";
-import { milestone, drawCard } from "./card.mjs?v=0.7.1";
+} from "./model.mjs?v=0.7.2";
+import { space } from "./space.mjs?v=0.7.2";
+import { milestone, drawCard } from "./card.mjs?v=0.7.2";
 
+import { openLibrary } from "./storage.mjs?v=0.7.2";
+import { loadAsset } from "./assets.mjs?v=0.7.2";
+import {
+  webAppUrl,
+  download,
+  calendarFile,
+  deliverCard,
+} from "./exports.mjs?v=0.7.2";
+
+// A static Pages document cannot set frame-ancestors in HTTP response headers.
+if (window.self !== window.top) {
+  document.body.replaceChildren("Open Orbital in its own tab.");
+  throw Error("Orbital requires a top-level window");
+}
 const $ = (selector) => document.querySelector(selector);
 const zone = Intl.DateTimeFormat().resolvedOptions().timeZone;
-const key = "orbital.web.v1";
+
 const mode = $("#mode"),
   output = $("#view"),
   info = $("#info"),
@@ -70,44 +83,27 @@ let events = [],
 let selected = new Date(),
   month = localDate(selected.getFullYear(), selected.getMonth(), 1);
 const warn = (s) => ($("#storage").textContent = s);
-let snapshot,
-  writable = false;
-try {
-  snapshot = localStorage.getItem(key);
-  if (snapshot !== null) {
-    const saved = library(snapshot);
-    events = saved.events;
-    enabled = selection(saved.bodies);
-    planets = [...enabled];
-    mode.value = saved.mode;
-  }
-  writable = true;
-} catch {
-  warn(
-    snapshot != null
-      ? "Saved events could not be read. The original data is protected. Changes here are temporary."
-      : "Storage unavailable. Changes will only last this session.",
-  );
+const store = openLibrary(() => localStorage, warn, navigator.locks);
+if (store.initial) {
+  const saved = store.initial;
+  events = saved.events;
+  enabled = selection(saved.bodies);
+  planets = [...enabled];
+  mode.value = saved.mode;
 }
-function save() {
-  if (!writable) return;
+let pendingSaves = 0;
+async function save() {
+  const status = $("#storage");
+  pendingSaves++;
+  status.setAttribute("aria-busy", "true");
   try {
-    if (localStorage.getItem(key) !== snapshot) {
-      writable = false;
-      warn(
-        "Saved events changed in another tab. Your changes here are temporary. Reload to read the latest saved events.",
-      );
-      return;
-    }
-    const next = JSON.stringify({
+    return await store.save({
       events,
       mode: mode.value,
       bodies: enabled.map((p) => catalog[p].id),
     });
-    localStorage.setItem(key, next);
-    snapshot = next;
-  } catch {
-    warn("Could not save. Changes will only last this session.");
+  } finally {
+    if (--pendingSaves === 0) status.removeAttribute("aria-busy");
   }
 }
 const date = new Intl.DateTimeFormat("en-US", {
@@ -126,8 +122,7 @@ const monthLabel = new Intl.DateTimeFormat("en-US", {
 }).format;
 const same = (t, u) =>
   new Date(t).toDateString() === new Date(u).toDateString();
-const dot = (e) =>
-  `<i aria-hidden="true" style="background:${personColor(e.id)}"></i>`;
+const dot = (e) => `<i aria-hidden="true" data-dot="${personColor(e.id)}"></i>`;
 $("#zones").innerHTML = opts(
   [
     ...new Set(["UTC", zone, ...(Intl.supportedValuesOf?.("timeZone") || [])]),
@@ -145,13 +140,19 @@ function edit(id) {
       form.elements.namedItem(k).value = v;
   editor.showModal();
 }
+editor.onclose = () => {
+  if (!editor.open) {
+    form.reset();
+    editing = undefined;
+  }
+};
 $("#add").onclick = () => edit();
 form.date.oninput = () => {
   const d = form.date.value;
   if (/^\d{8}$/.test(d))
     form.date.value = d.slice(0, 4) + "-" + d.slice(4, 6) + "-" + d.slice(6);
 };
-form.onsubmit = (ev) => {
+form.onsubmit = async (ev) => {
   ev.preventDefault();
   const e = Object.fromEntries(new FormData(form));
   e.title = e.title.trim();
@@ -173,15 +174,15 @@ form.onsubmit = (ev) => {
   planets = [...enabled];
   custom = false;
   view = "Upcoming";
-  save();
+  await save();
   render();
 };
-$("#remove").onclick = () => {
+$("#remove").onclick = async () => {
   if (confirm("Delete this event and all its celebrations?")) {
     events = events.filter((e) => e !== editing);
     filter = "";
     editor.close();
-    save();
+    await save();
     render();
   }
 };
@@ -201,8 +202,8 @@ $("nav").onclick = (e) => {
     render();
   }
 };
-mode.onchange = () => {
-  save();
+mode.onchange = async () => {
+  await save();
   render();
 };
 const needSmall = () => !extended && enabled.some((p) => catalog[p].first);
@@ -215,10 +216,9 @@ function needsData() {
 }
 function loadKernel() {
   if (position) return Promise.resolve();
-  return (loading ??= fetch("de440xy.eph")
-    .then(async (response) => {
-      if (!response.ok) throw Error();
-      position = kernel(await response.arrayBuffer());
+  return (loading ??= loadAsset("de440xy.eph")
+    .then((bytes) => {
+      position = kernel(bytes);
     })
     .finally(() => {
       loading = null;
@@ -230,10 +230,9 @@ async function load() {
     await loadKernel();
     if (needSmall()) {
       $("#notice").textContent = "Loading JPL Horizons · 7.8 MB";
-      await (loadingHorizons ??= fetch("horizons.eph")
-        .then(async (response) => {
-          if (!response.ok) throw Error();
-          position = withHorizons(position, await response.arrayBuffer());
+      await (loadingHorizons ??= loadAsset("horizons.eph")
+        .then((bytes) => {
+          position = withHorizons(position, bytes);
           extended = true;
         })
         .finally(() => {
@@ -243,7 +242,7 @@ async function load() {
   } catch {
     if (needsData()) {
       $("#notice").textContent =
-        "Unable to load JPL data. Check your connection or select Calendar-aligned.";
+        "Unable to load or verify JPL data. Check your connection or select Calendar-aligned.";
       output.innerHTML = '<button id="retry">Retry download</button>';
       $("#retry").onclick = render;
     }
@@ -293,7 +292,7 @@ $("#loadExample").onclick = async () => {
     if (view === "Events") render();
   } catch {
     $("#physical").textContent =
-      "Unable to load DE440. Check your connection and try again.";
+      "Unable to load or verify DE440. Check your connection and try again.";
   } finally {
     $("#loadExample").disabled = false;
   }
@@ -312,11 +311,22 @@ function countdown(t) {
 function row(a, i) {
   const progress = a.progress != null;
   return `<button class="row" data-row="${i}">${mascot(a.p, progress || a.e.kind === "Birthday")}<div>
- <b style="color:${personColor(a.e.id)}">${dot(a.e)} ${esc(a.e.title)}</b>
+ <b data-ink="${personColor(a.e.id)}">${dot(a.e)} ${esc(a.e.title)}</b>
  <span class="sub">${names[a.p]} · ${a.e.kind} #${a.n} · ${a.basis}</span>
- ${progress ? `<progress aria-label="Progress" max="1" value="${a.progress}" style="accent-color:${colors[a.p]}"></progress>${(100 * a.progress).toFixed(1)}% ${a.angular ? "of orbit" : "elapsed"}` : ""}</div>
+ ${progress ? `<progress aria-label="Progress" max="1" value="${a.progress}" data-accent="${colors[a.p]}"></progress>${(100 * a.progress).toFixed(1)}% ${a.angular ? "of orbit" : "elapsed"}` : ""}</div>
  <div class="when">${date(a.t)}<span class="sub">${clock(a.t)} ›</span>
  ${view === "Calendar" ? "" : `<strong>${countdown(a.t)}</strong>`}<span class="share-note">Share card</span></div></button>`;
+}
+// Assign individual CSS properties, keeping the page free of inline CSS templates.
+function applyColors() {
+  for (const e of output.querySelectorAll("[data-dot]")) {
+    e.style.background = e.dataset.dot;
+    if (e.dataset.left) e.style.left = Number(e.dataset.left) + "%";
+  }
+  for (const e of output.querySelectorAll("[data-ink]"))
+    e.style.color = e.dataset.ink;
+  for (const e of output.querySelectorAll("[data-accent]"))
+    e.style.accentColor = e.dataset.accent;
 }
 function list(items) {
   const groupSizes = new Map();
@@ -336,6 +346,7 @@ function list(items) {
       })
       .join("") ||
     "<p>No celebrations for this selection. Open Progress for later dates.</p>";
+  applyColors();
   $("#rows").onclick = (e) => {
     const b = e.target.closest("[data-row]");
     if (b) detail(items[+b.dataset.row]);
@@ -392,12 +403,12 @@ $("#bodies").onclick = () => {
     for (const el of boxes) el.checked = defaults.includes(+el.dataset.body);
     update();
   };
-  $("#applyBodies").onclick = () => {
+  $("#applyBodies").onclick = async () => {
     enabled = chosen();
     planets = [...enabled];
     custom = false;
     picker.close();
-    save();
+    await save();
     render();
   };
   update();
@@ -470,13 +481,14 @@ function render() {
               : tracks([e], activePosition(), enabled)
                   .map((o) => o.next(now))
                   .sort((a, b) => a.t - b.t)[0];
-          return `<article class="row"><div><b style="color:${personColor(e.id)}">${dot(e)} ${esc(e.title)}</b> · ${esc(e.kind)}
+          return `<article class="row"><div><b data-ink="${personColor(e.id)}">${dot(e)} ${esc(e.title)}</b> · ${esc(e.kind)}
         <span class="sub">${e.date} ${e.time || "00:00 (assumed)"} · ${esc(e.zone)}</span>
         ${next ? `<span class="sub">Next · ${names[next.p]} in ${countdown(next.t)} · ${next.basis}</span>` : ""}
         <button data-orbits="${esc(e.id)}">View orbits</button> <button data-edit="${esc(e.id)}">Edit</button></div>
         ${next ? mascot(next.p, e.kind === "Birthday") : ""}</article>`;
         })
         .join("");
+    applyColors();
     output
       .querySelectorAll("[data-edit]")
       .forEach((b) => (b.onclick = () => edit(b.dataset.edit)));
@@ -509,7 +521,7 @@ function timeline() {
   const frequency = planets
     .map((p) => {
       const marks = upcoming.filter((a) => a.p === p);
-      return `<div class="frequency"><span>${names[p]}</span><div>${marks.map((a) => `<i title="${esc(a.e.title)} · ${date(a.t)}" style="background:${colors[p]};left:${(100 * (a.t - now)) / (end - now)}%"></i>`).join("")}</div><b>${marks.length}</b></div>`;
+      return `<div class="frequency"><span>${names[p]}</span><div>${marks.map((a) => `<i title="${esc(a.e.title)} · ${date(a.t)}" data-dot="${colors[p]}" data-left="${(100 * (a.t - now)) / (end - now)}"></i>`).join("")}</div><b>${marks.length}</b></div>`;
     })
     .join("");
   output.innerHTML = `<div class="panel"><h2>Orbit tracker</h2><p class="sub">Every dot is a celebration in the next 12 months.</p>${frequency}<div class="bar sub"><span>Now</span><span>${date(end)}</span></div></div><div id="rows"></div>`;
@@ -585,63 +597,6 @@ function calendar() {
     (group.length === 1 ? "" : "s");
   list(group);
 }
-function download(blob, name) {
-  const link = document.createElement("a");
-  link.download = name;
-  link.href = URL.createObjectURL(blob);
-  link.click();
-  setTimeout(() => URL.revokeObjectURL(link.href), 60000);
-}
-function exportEvent(a) {
-  const stamp = (t) =>
-    new Date(t).toISOString().replace(/[-:]/g, "").split(".")[0] + "Z";
-  const title = a.e.title
-    .replace(/[\\;,]/g, (c) => "\\" + c)
-    .replace(/[\r\n]/g, " ");
-  const lines = [
-    "BEGIN:VCALENDAR",
-    "VERSION:2.0",
-    "PRODID:-//Orbital//EN",
-    "BEGIN:VEVENT",
-    "UID:" + crypto.randomUUID() + "@orbital",
-    "DTSTAMP:" + stamp(Date.now()),
-    "DTSTART:" + stamp(a.t),
-    "DTEND:" + stamp(a.t + 3600000),
-    "SUMMARY:" + title + " - " + names[a.p] + " " + a.e.kind + " " + a.n,
-    "DESCRIPTION:" + a.basis,
-    "BEGIN:VALARM",
-    "ACTION:DISPLAY",
-    "TRIGGER:-P1D",
-    "DESCRIPTION:Orbital celebration",
-    "END:VALARM",
-    "END:VEVENT",
-    "END:VCALENDAR",
-    "",
-  ];
-  download(
-    new Blob([lines.map(foldLine).join("\r\n")], { type: "text/calendar" }),
-    "orbital.ics",
-  );
-}
-
-// RFC 5545 uses 75 octets per content line, including continuation spaces.
-function foldLine(line) {
-  const utf8 = new TextEncoder();
-  let result = "",
-    length = 0;
-  for (const ch of line) {
-    const size = utf8.encode(ch).length;
-    if (length + size > 75) {
-      result += "\r\n ";
-      length = 1;
-    }
-    result += ch;
-    length += size;
-  }
-  return result;
-}
-
-const webAppUrl = "https://levgrav.github.io/lab/orbital/";
 function detail(a) {
   const entries = choices(a, tracks(events, activePosition(), enabled)).map(
     milestone,
@@ -657,10 +612,10 @@ function detail(a) {
         .map(
           (item, i) => `
         ${i ? `<label class="check"><input type="checkbox" data-extra="${i}">${mascot(item.p)}<span>${esc(item.name)} · ${item.label}</span></label>` : ""}
-        <label ${i ? "hidden" : ""}>Name · ${item.label}<input maxlength="96" data-name="${i}" value="${esc(item.name)}"></label>`,
+        <label ${i ? "hidden" : ""}>Name · ${item.label}<input maxlength="96" autocomplete="off" spellcheck="false" data-name="${i}" value="${esc(item.name)}"></label>`,
         )
         .join("")}</div>
-      <label>Message on the card<textarea rows="2" maxlength="240" id="message">Wishing you a whole universe of joy!</textarea></label>
+      <label>Message on the card<textarea rows="2" maxlength="240" id="message" autocomplete="off" spellcheck="false">Wishing you a whole universe of joy!</textarea></label>
       <label class="check"><input type="checkbox" id="include"> Include the app link in share text</label>
       <p class="sub" id="linkText" hidden>Share text · <a href="${webAppUrl}">${webAppUrl}</a></p>
     </div>
@@ -673,7 +628,7 @@ function detail(a) {
     info.close();
     edit(a.e.id);
   };
-  $("#ics").onclick = () => exportEvent(a);
+  $("#ics").onclick = () => download(calendarFile(a), "orbital.ics");
   if (new Date(a.t + 3600000).getUTCFullYear() > 9999) {
     $("#ics").disabled = true;
     $("#ics").textContent = "Calendar export ends at 9999";
@@ -683,7 +638,9 @@ function detail(a) {
     png = $("#png"),
     include = $("#include");
   const fields = [...info.querySelectorAll("[data-name]")];
+  let revision = 0;
   function draw() {
+    revision++;
     const items = [];
     fields.forEach((field, i) => {
       const checked = !i || $('[data-extra="' + i + '"]').checked;
@@ -715,27 +672,19 @@ function detail(a) {
   // Snapshot the exact preview and optional text together on the user's gesture.
   function exportCard(send) {
     const text = include.checked ? webAppUrl : null;
+    const current = revision;
+    share.disabled = png.disabled = true;
     canvas.toBlob(async (blob) => {
-      if (!blob) {
-        delivery.textContent = "Unable to create PNG. Try a smaller card.";
-        return;
+      if (!info.open || !canvas.isConnected || current !== revision) return;
+      try {
+        const result = blob
+          ? await deliverCard(blob, text, send, navigator)
+          : "Unable to create PNG. Try a smaller card.";
+        if (current === revision)
+          delivery.textContent = result || defaultNotice;
+      } finally {
+        if (current === revision) share.disabled = png.disabled = false;
       }
-      if (send) {
-        const file = new File([blob], "orbital.png", { type: "image/png" });
-        const payload = { files: [file], ...(text ? { text } : {}) };
-        try {
-          if (navigator.canShare?.(payload)) {
-            await navigator.share(payload);
-            return;
-          }
-        } catch (e) {
-          if (e.name === "AbortError") return;
-        }
-        delivery.textContent =
-          "Sharing unavailable. Downloading the PNG." +
-          (text ? " Copy the link separately from the share text." : "");
-      }
-      download(blob, "orbital.png");
     });
   }
   png.onclick = () => exportCard(false);
@@ -744,6 +693,7 @@ function detail(a) {
   info.scrollTop = 0;
 }
 info.onclose = () => {
+  if (info.open) return;
   info.oninput = null;
   info.replaceChildren();
 };

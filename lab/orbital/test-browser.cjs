@@ -59,17 +59,32 @@ const bytes = (b) => crypto.createHash("sha256").update(b).digest("hex");
     p.setDefaultTimeout(12000);
     const errors = [],
       requests = [];
+    await p.addInitScript(() => {
+      window.policyErrors = [];
+      document.addEventListener("securitypolicyviolation", (e) =>
+        window.policyErrors.push(e.effectiveDirective),
+      );
+    });
     p.on("pageerror", (e) => {
       errors.push(e.message);
       console.log("page error", e.message);
     });
     p.on("request", (r) => requests.push(r.method() + " " + r.url()));
     p.on("console", (m) => {
-      if (m.type() === "error") console.log("console error", m.text());
+      if (m.type() === "error") {
+        console.log("console error", m.text());
+        if (/Content Security Policy/i.test(m.text())) errors.push(m.text());
+      }
     });
     await p.clock.setFixedTime(new Date("2026-12-01T16:00:00Z"));
-    const tap = async (name) =>
-      p.getByRole("button", { name, exact: true }).first().click();
+    const waitForSave = (page = p) =>
+      page.waitForFunction(
+        () => !document.querySelector("#storage")?.hasAttribute("aria-busy"),
+      );
+    const tap = async (name) => {
+      await p.getByRole("button", { name, exact: true }).first().click();
+      await waitForSave();
+    };
     const tab = async (name) => p.click('[data-view="' + name + '"]');
     const check = async () =>
       assert(
@@ -113,6 +128,18 @@ const bytes = (b) => crypto.createHash("sha256").update(b).digest("hex");
     const names = ["Ari", "Bea", "Cora", "Drew", "Ellis"];
     await p.goto(url);
     await p.waitForSelector("nav button");
+    const policy = await p
+      .locator('meta[http-equiv="Content-Security-Policy"]')
+      .getAttribute("content");
+    assert(
+      policy.includes("default-src 'none'") &&
+        !policy.includes("unsafe-inline"),
+    );
+    assert.equal(
+      await p.locator("meta[name=referrer]").getAttribute("content"),
+      "no-referrer",
+    );
+    assert.equal(await p.locator("#entry").getAttribute("autocomplete"), "off");
     const version = (await p.innerText("main > p.sub")).match(
       /Orbital Web · v([\w.-]+)/,
     )[1];
@@ -277,6 +304,7 @@ const bytes = (b) => crypto.createHash("sha256").update(b).digest("hex");
     assert.equal(requests.filter((s) => s.includes("eph")).length, 0);
     let started = Date.now();
     await p.selectOption("#mode", "jpl");
+    await waitForSave();
     await p.waitForSelector("#rows .row", { timeout: 90000 });
     console.log("JPL first render ms", Date.now() - started);
     assert.match(await p.locator("#rows").innerText(), /Mean estimate/);
@@ -307,6 +335,7 @@ const bytes = (b) => crypto.createHash("sha256").update(b).digest("hex");
     const getPath = () => p.locator(".trail").first().getAttribute("points");
     const trail = await getPath();
     await p.selectOption("#mode", "calendar");
+    await waitForSave();
     assert.equal(await getPath(), trail);
     await p.click("#birth");
     assert.equal(await p.locator(".trail").count(), 0);
@@ -364,6 +393,10 @@ const bytes = (b) => crypto.createHash("sha256").update(b).digest("hex");
     assert.equal(await p.locator("[data-planet]").count(), 8);
     await tab("Events");
     await p.selectOption("#mode", "jpl");
+    await waitForSave();
+    await p.waitForFunction(
+      () => JSON.parse(localStorage.getItem("orbital.web.v1")).mode === "jpl",
+    );
     await p.reload();
     await p.waitForSelector(".grid", { timeout: 120000 });
     assert.equal(await p.inputValue("#mode"), "jpl");
@@ -371,7 +404,7 @@ const bytes = (b) => crypto.createHash("sha256").update(b).digest("hex");
       requests.every(
         (s) =>
           (s.startsWith("GET " + url) &&
-            /^(?:app\.css|(?:app|core|model|space|catalog|art|card)\.mjs)$/.test(
+            /^(?:app\.css|(?:app|core|model|space|catalog|art|card|assets|exports|storage)\.mjs)$/.test(
               s.slice(("GET " + url).length).split("?")[0],
             ) &&
             s.endsWith("?v=" + version) &&
@@ -437,6 +470,12 @@ const bytes = (b) => crypto.createHash("sha256").update(b).digest("hex");
       .locator("#bodyPicker")
       .screenshot({ path: shot("catalog-desktop") });
     await p.click("#applyBodies");
+    await waitForSave();
+    await p.waitForFunction(
+      () =>
+        JSON.parse(localStorage.getItem("orbital.web.v1")).bodies?.length ===
+        18,
+    );
     await p.reload();
     await p.waitForSelector(".grid");
     assert.equal(await p.locator("#planet option").count(), 20);
@@ -496,6 +535,7 @@ const bytes = (b) => crypto.createHash("sha256").update(b).digest("hex");
     assert.match(await p.innerText("#distance"), /Ring 6 of 18/);
     await p.locator("#view").screenshot({ path: shot("schematic-all") });
     await p.selectOption("#mode", "jpl");
+    await waitForSave();
     await checkRings(allRings);
     await p.selectOption("#scale", "1");
     assert.equal(await p.locator("#paths circle").count(), 0);
@@ -507,15 +547,18 @@ const bytes = (b) => crypto.createHash("sha256").update(b).digest("hex");
     for (const i of [0, 1, 2]) await p.uncheck('[data-group="' + i + '"]');
     for (const i of [3, 4, 8]) await p.check('[data-body="' + i + '"]');
     await p.click("#applyBodies");
+    await waitForSave();
     await checkRings([3, 8, 4]);
     assert.match(await p.innerText("#distance"), /Ring 2 of 3/);
     await p.screenshot({ path: shot("schematic-ceres"), fullPage: true });
     await p.selectOption("#mode", "calendar");
+    await waitForSave();
     await checkRings([3, 8, 4]);
     await desktop();
     await p.click("#bodies");
     for (const i of [0, 1, 2]) await p.check('[data-group="' + i + '"]');
     await p.click("#applyBodies");
+    await waitForSave();
     await checkRings(allRings);
     console.log(
       "Rendered schematic rings, markers, origins and trails passed in both modes",
@@ -548,6 +591,7 @@ const bytes = (b) => crypto.createHash("sha256").update(b).digest("hex");
     await p.locator('[data-group="2"]').scrollIntoViewIfNeeded();
     await shotPage("catalog-mobile");
     await p.click("#applyBodies");
+    await waitForSave();
     await tab("Upcoming");
     assert.equal(await p.locator("#rows .row").count(), 1);
     assert.match(await row().innerText(), /Encke/);
@@ -562,6 +606,7 @@ const bytes = (b) => crypto.createHash("sha256").update(b).digest("hex");
     assert.equal(await p.locator("#rows .row").count(), 2);
     await tab("Progress");
     await p.selectOption("#mode", "jpl");
+    await waitForSave();
     await p.waitForSelector(".frequency", { timeout: 120000 });
     assert.equal(await p.locator(".frequency").count(), 3);
     assert.match(await p.locator("#rows").innerText(), /Horizons estimate/);
@@ -582,6 +627,7 @@ const bytes = (b) => crypto.createHash("sha256").update(b).digest("hex");
     await p.click("#bodies");
     await p.click("#planetsOnly");
     await p.click("#applyBodies");
+    await waitForSave();
     assert.equal(await p.locator("[data-planet]").count(), 8);
     console.log(
       "Catalog opt-in, persistence, filtered overlap, cards, ICS, Space coverage and reset passed",
@@ -653,6 +699,10 @@ const bytes = (b) => crypto.createHash("sha256").update(b).digest("hex");
       Object.defineProperty(navigator, "share", {
         configurable: true,
         value: async (payload) => {
+          if (window.shareError) {
+            window.shareAttempts++;
+            throw new DOMException("Simulated handoff", window.shareError);
+          }
           const f = payload.files[0];
           window.previewResult = {
             keys: Object.keys(payload).sort(),
@@ -719,7 +769,41 @@ const bytes = (b) => crypto.createHash("sha256").update(b).digest("hex");
         "card passed native payload and download fallback checks with link on and off",
       );
     }
+    // A failed, cancelled or dismissed card must leave no download or stale handoff.
+    let unexpectedFiles = 0;
+    const trackFile = () => unexpectedFiles++;
+    p.on("download", trackFile);
+    for (const name of ["AbortError", "NotAllowedError"]) {
+      await p.evaluate((error) => {
+        window.forceFallback = false;
+        window.shareAttempts = 0;
+        window.shareError = error;
+      }, name);
+      await p.click("#share");
+      await p.waitForFunction(
+        () =>
+          window.shareAttempts === 1 &&
+          !document.querySelector("#share").disabled,
+      );
+      assert.equal(
+        (await p.innerText("#delivery")).includes("Sharing failed"),
+        name !== "AbortError",
+      );
+    }
+    await p.evaluate(() => {
+      document.querySelector("#info canvas").toBlob = (cb) => {
+        window.completePreview = () =>
+          cb(new Blob(["stale"], { type: "image/png" }));
+      };
+    });
+    await p.click("#share");
     await p.click("#info [data-close]");
+    await p.evaluate(() => window.completePreview());
+    await p.waitForFunction(() => !document.querySelector("#info canvas"));
+    assert.equal(await p.evaluate(() => window.shareAttempts), 1);
+    assert.equal(unexpectedFiles, 0);
+    p.off("download", trackFile);
+    console.log("Cancelled, failed and stale card handoffs left no downloads");
     await tab("Progress");
     await p.selectOption("#person", { label: "Finley" });
     await select("");
@@ -736,6 +820,7 @@ const bytes = (b) => crypto.createHash("sha256").update(b).digest("hex");
     await tab("Calendar");
     await p.selectOption("#person", { label: "All events" });
     await p.selectOption("#mode", "jpl");
+    await waitForSave();
     await p.waitForSelector(".grid", { timeout: 90000 });
     await select("2");
     await day(8);
@@ -744,10 +829,13 @@ const bytes = (b) => crypto.createHash("sha256").update(b).digest("hex");
     assert.match(await p.locator("#info").innerText(), /JPL DE440/);
     await p.click("#info [data-close]");
     await p.selectOption("#mode", "calendar");
+    await waitForSave();
     await p.evaluate(() =>
       localStorage.setItem("orbital.web.v1", '{"mode":"calendar","events":[]}'),
     );
     await p.selectOption("#mode", "jpl");
+    await waitForSave();
+    await p.waitForSelector("#storage:not(:empty)");
     assert.match(await p.locator("#storage").innerText(), /another tab/);
     assert.equal(
       await p.evaluate(
@@ -758,13 +846,70 @@ const bytes = (b) => crypto.createHash("sha256").update(b).digest("hex");
     console.log(
       "Same-color overlap, +12, 125% font, all eight card exports, mixed choices, simulated share handoff and cross-tab conflict passed",
     );
+    assert.deepEqual(await p.evaluate(() => window.policyErrors), []);
     await p.evaluate(() => localStorage.setItem("orbital.web.v1", "{bad"));
     await p.reload();
     await p.waitForSelector("#storage:not(:empty)");
     await p.selectOption("#mode", "jpl");
+    await waitForSave();
     assert.equal(
       await p.evaluate(() => localStorage.getItem("orbital.web.v1")),
       "{bad",
+    );
+    assert.deepEqual(await p.evaluate(() => window.policyErrors), []);
+    // Use a second blank profile for simultaneous edits to the same starting library.
+    const separate = await b.newContext();
+    const tabs = await Promise.all([separate.newPage(), separate.newPage()]);
+    await Promise.all(
+      tabs.map(async (page) => {
+        await page.goto(url);
+        await page.waitForSelector("nav button");
+        await page.click("#add");
+      }),
+    );
+    await Promise.all(
+      tabs.map(async (page, i) => {
+        await page.fill("[name=title]", ["Ari", "Sam"][i]);
+        await page.fill("[name=date]", "20000101");
+      }),
+    );
+    await Promise.all(tabs.map((page) => page.click("#entry .cta")));
+    await Promise.all(
+      tabs.map((page) => page.waitForSelector("#editor", { state: "hidden" })),
+    );
+    await Promise.all(
+      tabs.map((page) =>
+        page.waitForFunction(
+          () =>
+            document.querySelector("#storage").innerText ||
+            document.querySelector("#rows"),
+        ),
+      ),
+    );
+    await Promise.all(tabs.map(waitForSave));
+    const warnings = await Promise.all(
+      tabs.map((page) => page.innerText("#storage")),
+    );
+    assert.equal(
+      warnings.filter((text) => text.includes("another tab")).length,
+      1,
+    );
+    assert.equal(
+      await tabs[0].evaluate(
+        () => JSON.parse(localStorage.getItem("orbital.web.v1")).events.length,
+      ),
+      1,
+    );
+    await Promise.all(
+      tabs.map((page) =>
+        page.waitForFunction(
+          () => document.querySelector("[name=title]").value === "",
+        ),
+      ),
+    );
+    await separate.close();
+    console.log(
+      "Content policy, dismissed form and simultaneous two-tab save checks passed",
     );
     assert.deepEqual(errors, []);
     console.log("Browser functional checks passed", prefix);

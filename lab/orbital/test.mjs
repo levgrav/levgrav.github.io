@@ -316,3 +316,87 @@ compareAndroid(smallCases, combined);
 console.log(
   smallCases.length + " Android small-body boundary comparisons passed",
 );
+
+// Storage, download and handoff contracts use disposable in-memory adapters.
+import { openLibrary } from "./storage.mjs";
+import { calendarFile, deliverCard, webAppUrl } from "./exports.mjs";
+import { loadAsset } from "./assets.mjs";
+
+for (const bodies of [[], ["EARTH", "EARTH"], ["UNKNOWN"], {}, null]) {
+  const raw = JSON.stringify({ events: [], mode: "calendar", bodies });
+  let writes = 0;
+  const owner = openLibrary(
+    () => ({ getItem: () => raw, setItem: () => writes++ }),
+    () => {},
+  );
+  assert.equal(await owner.save({}), false);
+  assert.equal(writes, 0);
+}
+const noStorage = openLibrary(
+  () => {
+    throw Error("Blocked");
+  },
+  () => {},
+);
+assert.equal(await noStorage.save({}), false);
+let attempts = 0;
+const full = openLibrary(
+  () => ({
+    getItem: () => null,
+    setItem: () => {
+      attempts++;
+      throw Error("Full");
+    },
+  }),
+  () => {},
+);
+assert.equal(await full.save({}), false);
+assert.equal(await full.save({}), false);
+assert.equal(attempts, 1);
+
+const png = new Blob(["fixture"], { type: "image/png" });
+for (const name of ["AbortError", "NotAllowedError", "TypeError"]) {
+  let downloads = 0;
+  const notice = await deliverCard(
+    png,
+    null,
+    true,
+    {
+      canShare: () => true,
+      share: () => {
+        throw { name };
+      },
+    },
+    () => downloads++,
+  );
+  assert.equal(downloads, 0);
+  assert.equal(Boolean(notice), name !== "AbortError");
+}
+assert.equal(webAppUrl, "https://levgrav.github.io/lab/orbital/");
+const eventFile = calendarFile({
+  e: { title: "Stars, Sun; 🌍\r\n" + "🌒".repeat(40), kind: "Birthday" },
+  p: 2,
+  n: 4,
+  t: now,
+  basis: "Calendar",
+});
+const calendarLines = (await eventFile.text()).split("\r\n");
+assert(calendarLines.every((line) => Buffer.byteLength(line) <= 75));
+assert(
+  calendarLines.some((line) => line.startsWith("SUMMARY:Stars\\, Sun\\; ")),
+);
+assert.equal(calendarLines.filter((line) => line === "BEGIN:VEVENT").length, 1);
+const damaged = small.slice().buffer;
+new Uint8Array(damaged)[32] ^= 1;
+await assert.rejects(
+  loadAsset("horizons.eph", async () => new Response(damaged)),
+  /checksum/,
+);
+await assert.rejects(
+  loadAsset("de440xy.eph", async () => new Response("invalid")),
+  /size/,
+);
+await assert.rejects(loadAsset("unknown"), /Unknown/);
+console.log(
+  "Invalid data, read-only recovery, cancellation, export and file integrity checks passed",
+);

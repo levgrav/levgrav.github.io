@@ -2,12 +2,17 @@
 <html lang="en">
   <head>
     <meta charset="utf-8" />
+    <meta
+      http-equiv="Content-Security-Policy"
+      content="default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self'; connect-src 'self'; base-uri 'none'; form-action 'none'; object-src 'none'; frame-src 'none'; worker-src 'none'"
+    />
+    <meta name="referrer" content="no-referrer" />
     <meta name="viewport" content="width=device-width,initial-scale=1" />
     <meta name="theme-color" content="#15132a" />
     <title>Orbital · Planetary celebrations</title>
     <link rel="icon" href="saturn.svg" type="image/svg+xml" />
-    <link rel="stylesheet" href="app.css?v=0.7.1" />
-    <script type="module" src="app.mjs?v=0.7.1"></script>
+    <link rel="stylesheet" href="app.css?v=0.7.2" />
+    <script type="module" src="app.mjs?v=0.7.2"></script>
   </head>
   <body>
     <header>
@@ -42,7 +47,7 @@
       <div id="filters" class="bar"></div>
       <div id="view"></div>
       <p class="sub">
-        Orbital Web &middot; v0.7.1 &middot; Android v0.7.1 &middot;
+        Orbital Web &middot; v0.7.2 &middot; Android v0.7.2 &middot;
         <a
           href="https://github.com/levgrav/levgrav.github.io/blob/main/lab/orbital/README.md"
           >Version notes</a
@@ -86,7 +91,7 @@
       </details>
     </main>
     <dialog id="editor">
-      <form method="dialog" id="entry">
+      <form method="dialog" id="entry" autocomplete="off" spellcheck="false">
         <div class="bar">
           <h2 id="heading">Add event</h2>
           <button type="button" data-close aria-label="Close">×</button>

@@ -1,5 +1,5 @@
-import { defaults } from "./catalog.mjs?v=0.7.1";
-import { orbit } from "./core.mjs?v=0.7.1";
+import { catalog, defaults } from "./catalog.mjs?v=0.7.2";
+import { orbit } from "./core.mjs?v=0.7.2";
 export const esc = (s) =>
   String(s)
     .replaceAll("&", "&amp;")
@@ -64,11 +64,23 @@ export function library(raw) {
     !Array.isArray(saved.events)
   )
     throw Error("Invalid library");
+  if ("bodies" in saved) {
+    const ids = saved.bodies;
+    if (
+      !Array.isArray(ids) ||
+      !ids.length ||
+      ids.length > catalog.length ||
+      new Set(ids).size !== ids.length ||
+      ids.some((id) => !catalog.some((b) => b.id === id))
+    ) {
+      throw Error("Invalid body selection");
+    }
+  }
   for (const e of saved.events) {
     if (
       !e ||
       typeof e.id !== "string" ||
-      !e.id ||
+      !e.id.trim() ||
       ids.has(e.id) ||
       typeof e.title !== "string" ||
       !e.title.trim() ||

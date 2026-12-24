@@ -1,8 +1,8 @@
-import { names, colors, periods, day, orbit } from "./core.mjs?v=0.7.1";
-import { opts } from "./model.mjs?v=0.7.1";
-import { mascot } from "./art.mjs?v=0.7.1";
+import { names, colors, periods, day, orbit } from "./core.mjs?v=0.7.2";
+import { opts } from "./model.mjs?v=0.7.2";
+import { mascot } from "./art.mjs?v=0.7.2";
 
-import { catalog, defaults } from "./catalog.mjs?v=0.7.1";
+import { catalog, defaults } from "./catalog.mjs?v=0.7.2";
 
 const AU = 149597870.7;
 
