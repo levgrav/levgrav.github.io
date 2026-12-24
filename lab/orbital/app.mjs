@@ -1,6 +1,6 @@
-import { catalog, defaults, selection } from "./catalog.mjs?v=0.7.2";
-import { names, colors, orbit, kernel, withHorizons } from "./core.mjs?v=0.7.2";
-import { mascot } from "./art.mjs?v=0.7.2";
+import { catalog, defaults, selection } from "./catalog.mjs?v=0.8.0";
+import { names, colors, orbit, kernel, withHorizons } from "./core.mjs?v=0.8.0";
+import { mascot } from "./art.mjs?v=0.8.0";
 import {
   esc,
   opts,
@@ -11,18 +11,19 @@ import {
   tracks,
   between,
   choices,
-} from "./model.mjs?v=0.7.2";
-import { space } from "./space.mjs?v=0.7.2";
-import { milestone, drawCard } from "./card.mjs?v=0.7.2";
+} from "./model.mjs?v=0.8.0";
+import { space } from "./space.mjs?v=0.8.0";
+import { milestone, drawCard } from "./card.mjs?v=0.8.0";
 
-import { openLibrary } from "./storage.mjs?v=0.7.2";
-import { loadAsset } from "./assets.mjs?v=0.7.2";
+import { setupZonePicker } from "./zones.mjs?v=0.8.0";
+import { openLibrary } from "./storage.mjs?v=0.8.0";
+import { loadAsset } from "./assets.mjs?v=0.8.0";
 import {
   webAppUrl,
   download,
   calendarFile,
   deliverCard,
-} from "./exports.mjs?v=0.7.2";
+} from "./exports.mjs?v=0.8.0";
 
 // A static Pages document cannot set frame-ancestors in HTTP response headers.
 if (window.self !== window.top) {
@@ -123,35 +124,32 @@ const monthLabel = new Intl.DateTimeFormat("en-US", {
 const same = (t, u) =>
   new Date(t).toDateString() === new Date(u).toDateString();
 const dot = (e) => `<i aria-hidden="true" data-dot="${personColor(e.id)}"></i>`;
-$("#zones").innerHTML = opts(
-  [
-    ...new Set(["UTC", zone, ...(Intl.supportedValuesOf?.("timeZone") || [])]),
-  ].map((z) => [z, z]),
-  "",
-);
 function edit(id) {
   editing = events.find((e) => e.id === id);
   form.reset();
   $("#heading").textContent = editing ? "Edit event" : "Add event";
   $("#remove").hidden = !editing;
   $("#error").textContent = "";
-  for (const [k, v] of Object.entries(editing || { zone }))
-    if (["title", "kind", "date", "time", "zone"].includes(k))
+  for (const [k, v] of Object.entries(editing || {}))
+    if (["title", "kind", "date", "time"].includes(k))
       form.elements.namedItem(k).value = v;
+  setZone(editing?.zone);
   editor.showModal();
 }
 editor.onclose = () => {
   if (!editor.open) {
     form.reset();
+    form.elements.namedItem("zone").value = "";
     editing = undefined;
   }
 };
 $("#add").onclick = () => edit();
-form.date.oninput = () => {
+form.date.addEventListener("input", () => {
   const d = form.date.value;
   if (/^\d{8}$/.test(d))
     form.date.value = d.slice(0, 4) + "-" + d.slice(4, 6) + "-" + d.slice(6);
-};
+});
+const setZone = setupZonePicker(form);
 form.onsubmit = async (ev) => {
   ev.preventDefault();
   const e = Object.fromEntries(new FormData(form));

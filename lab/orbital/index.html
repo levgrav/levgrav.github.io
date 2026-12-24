@@ -11,8 +11,8 @@
     <meta name="theme-color" content="#15132a" />
     <title>Orbital · Planetary celebrations</title>
     <link rel="icon" href="saturn.svg" type="image/svg+xml" />
-    <link rel="stylesheet" href="app.css?v=0.7.2" />
-    <script type="module" src="app.mjs?v=0.7.2"></script>
+    <link rel="stylesheet" href="app.css?v=0.8.0" />
+    <script type="module" src="app.mjs?v=0.8.0"></script>
   </head>
   <body>
     <header>
@@ -47,7 +47,7 @@
       <div id="filters" class="bar"></div>
       <div id="view"></div>
       <p class="sub">
-        Orbital Web &middot; v0.7.2 &middot; Android v0.7.2 &middot;
+        Orbital Web &middot; v0.8.0 &middot; Android v0.8.0 &middot;
         <a
           href="https://github.com/levgrav/levgrav.github.io/blob/main/lab/orbital/README.md"
           >Version notes</a
@@ -107,7 +107,6 @@
           >Type<select name="kind">
             <option>Birthday</option>
             <option>Anniversary</option>
-            <option>Other event</option>
           </select></label
         >
         <label
@@ -121,19 +120,53 @@
         <label
           >Time (optional, defaults to midnight)<input type="time" name="time"
         /></label>
-        <label
-          >Time zone<input
-            name="zone"
-            list="zones"
-            required
-            autocomplete="off" /></label
-        ><datalist id="zones"></datalist>
+        <input type="hidden" name="zone" />
+        <button
+          type="button"
+          id="chooseZone"
+          aria-haspopup="dialog"
+          aria-controls="zonePicker"
+        >
+          <span class="bar">Original time zone <b>Change ▾</b></span>
+          <span id="zoneSummary" class="zoneRow"></span>
+          <span id="zoneWhen"></span>
+        </button>
         <p id="error" role="alert"></p>
         <div class="bar">
           <button class="cta">Save event</button
           ><button type="button" id="remove">Delete</button>
         </div>
       </form>
+    </dialog>
+    <dialog id="zonePicker" aria-labelledby="zoneTitle">
+      <div class="bar">
+        <h2 id="zoneTitle">Original time zone</h2>
+        <button
+          type="button"
+          data-close
+          aria-label="Cancel time zone selection"
+        >
+          ×
+        </button>
+      </div>
+      <label
+        >Search time zones
+        <input
+          id="zoneSearch"
+          autofocus
+          type="text"
+          spellcheck="false"
+          autocomplete="off"
+          placeholder="City, country, PST or UTC+5:30"
+          aria-controls="zoneList"
+          enterkeyhint="search"
+        />
+      </label>
+      <div class="bar sub">
+        <span id="zoneContext"></span>
+        <span id="zoneCount" role="status"></span>
+      </div>
+      <div id="zoneList" role="group" aria-label="Matching time zones"></div>
     </dialog>
     <dialog id="info" aria-label="Celebration and share card"></dialog>
     <dialog id="methods" aria-label="Compare calculations">

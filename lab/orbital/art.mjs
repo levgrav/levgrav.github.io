@@ -1,4 +1,4 @@
-import { colors } from "./core.mjs?v=0.7.2";
+import { colors } from "./core.mjs?v=0.8.0";
 
 // Direct SVG translation of PartyArt.kt in its original 100-unit coordinates.
 let nextId = 0;

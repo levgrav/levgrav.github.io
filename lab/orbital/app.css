@@ -785,3 +785,80 @@ article.row button {
     font-size: 0.85rem;
   }
 }
+
+/* A separate search stays visible while the city list scrolls. */
+#chooseZone,
+.zoneRow {
+  display: block;
+  width: 100%;
+  text-align: left;
+  overflow-wrap: anywhere;
+}
+#chooseZone {
+  margin-top: 14px;
+}
+#chooseZone b,
+.zoneRow.detected strong {
+  color: var(--accent);
+}
+#zoneSummary {
+  margin: 5px 0;
+}
+#zonePicker[open] {
+  display: flex;
+  flex-direction: column;
+  max-height: 92dvh;
+  padding-bottom: 12px;
+}
+#zonePicker h2 {
+  margin: 0;
+  font-size: 1.2rem;
+}
+#zonePicker .bar {
+  gap: 4px 10px;
+}
+#zonePicker .sub {
+  margin: 8px 0;
+}
+#zoneSearch {
+  cursor: text;
+}
+#zoneSearch::placeholder {
+  color: var(--muted);
+  opacity: 1;
+}
+#zoneList {
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  max-height: 52dvh;
+  min-height: 64px;
+  padding: 4px;
+}
+#zoneList button {
+  margin-bottom: 6px;
+  min-height: 48px;
+  background: #ffffff08;
+}
+#zoneList button.chosen {
+  border-color: var(--violet);
+}
+#zoneList button.detected {
+  background: #ffc0a815;
+}
+#zoneList button:hover {
+  border-color: var(--accent);
+}
+.zoneRow span,
+#zoneWhen {
+  display: block;
+  color: var(--muted);
+  font-weight: 400;
+  font-size: 0.875rem;
+}
+.zoneRow span:last-child {
+  color: var(--violet);
+  font-weight: 600;
+}
+.zoneRow span:empty {
+  display: none;
+}

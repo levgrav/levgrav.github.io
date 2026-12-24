@@ -1,4 +1,4 @@
-import { catalog, extras } from "./catalog.mjs?v=0.7.2";
+import { catalog, extras } from "./catalog.mjs?v=0.8.0";
 export const names = catalog.map((b) => b.title);
 export const colors = catalog.map((b) => b.color);
 export const periods = catalog.map((b) => b.period);

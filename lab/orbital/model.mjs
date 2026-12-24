@@ -1,5 +1,5 @@
-import { catalog, defaults } from "./catalog.mjs?v=0.7.2";
-import { orbit } from "./core.mjs?v=0.7.2";
+import { catalog, defaults } from "./catalog.mjs?v=0.8.0";
+import { orbit } from "./core.mjs?v=0.8.0";
 export const esc = (s) =>
   String(s)
     .replaceAll("&", "&amp;")
@@ -91,6 +91,8 @@ export function library(raw) {
       typeof e.zone !== "string"
     )
       throw Error("Invalid event");
+    // Normalize legacy records in memory. Opening or cancelling never writes the library.
+    if (e.kind === "Other event") e.kind = "Anniversary";
     ids.add(e.id);
     orbit(e, 2); // Also validates the source time zone in this browser.
   }

@@ -109,7 +109,12 @@ const bytes = (b) => crypto.createHash("sha256").update(b).digest("hex");
       await p.fill("[name=title]", name);
       await p.fill("[name=date]", date);
       await p.fill("[name=time]", time);
-      await p.fill("[name=zone]", zone);
+      if ((await p.inputValue("[name=zone]")) !== zone) {
+        await p.click("#chooseZone");
+        await p.fill("#zoneSearch", zone);
+        await p.locator("#zoneList button").first().click();
+        assert.equal(await p.inputValue("[name=zone]"), zone);
+      }
       await p.selectOption("[name=kind]", kind);
       await tap("Save event");
       await p.waitForSelector("#editor", { state: "hidden" });
@@ -147,6 +152,57 @@ const bytes = (b) => crypto.createHash("sha256").update(b).digest("hex");
     assert.equal(await p.getAttribute('script[type="module"]', "src"), entry);
     assert(requests.includes("GET " + url + entry));
     await shotPage("welcome");
+    await p.click("#add");
+    assert.deepEqual(await p.locator("[name=kind] option").allTextContents(), [
+      "Birthday",
+      "Anniversary",
+    ]);
+    assert.equal(await p.inputValue("[name=zone]"), "America/Chicago");
+    await p.fill("[name=title]", "Nova");
+    await p.fill("[name=date]", "20250702");
+    assert.match(await p.innerText("#zoneSummary"), /UTC−05:00/);
+    await p.click("#chooseZone");
+    const firstZone = p.locator("#zoneList button").first();
+    assert.equal(await firstZone.getAttribute("data-zone"), "America/Chicago");
+    assert.match(await firstZone.innerText(), /Browser zone.*Selected/);
+    assert(
+      await p
+        .locator("#zoneSearch")
+        .evaluate((el) => document.activeElement === el),
+    );
+    await p
+      .locator("#zonePicker")
+      .screenshot({ path: shot("time-zone-desktop") });
+    await p.fill("#zoneSearch", "PST");
+    assert.match(
+      await firstZone.innerText(),
+      /Los Angeles, California, United States/,
+    );
+    await p.keyboard.press("ArrowDown");
+    await p.keyboard.press("Enter");
+    assert.equal(await p.inputValue("[name=zone]"), "America/Los_Angeles");
+    assert.match(await p.innerText("#zoneSummary"), /UTC−07:00/);
+    await p.fill("[name=date]", "20250102");
+    assert.match(await p.innerText("#zoneSummary"), /UTC−08:00/);
+    await mobile();
+    await p.click("#chooseZone");
+    await p.fill("#zoneSearch", "no such place 42");
+    assert.equal(await p.locator("#zoneList button").count(), 0);
+    await p.keyboard.press("Escape");
+    assert.equal(await p.inputValue("[name=zone]"), "America/Los_Angeles");
+    await p.click("#chooseZone");
+    await p.fill("#zoneSearch", "Australia");
+    assert.match(await firstZone.innerText(), /Adelaide, South Australia/);
+    await shotPage("time-zone-mobile");
+    await p.fill("#zoneSearch", "GMT+5:45");
+    await firstZone.click();
+    assert.equal(await p.inputValue("[name=zone]"), "Asia/Kathmandu");
+    await p.click("#editor [data-close]");
+    await desktop();
+    assert.deepEqual(
+      await p.evaluate(() => localStorage.getItem("orbital.web.v1")),
+      null,
+    );
     for (const [i, name] of names.entries())
       await add(
         name,
@@ -187,7 +243,7 @@ const bytes = (b) => crypto.createHash("sha256").update(b).digest("hex");
     await p.reload();
     await tab("Events");
     assert.match(await p.locator("#view").innerText(), /Aria/);
-    await add("Remove me", "00040229", "00:00", "Other event", "UTC");
+    await add("Remove me", "00040229", "00:00", "Anniversary", "UTC");
     await tab("Events");
     await p
       .locator(".row")
@@ -204,7 +260,7 @@ const bytes = (b) => crypto.createHash("sha256").update(b).digest("hex");
       "Anniversary",
       "America/New_York",
     );
-    await add("Dawn", "00010101", "", "Other event", "UTC");
+    await add("Dawn", "00010101", "", "Anniversary", "UTC");
     await add("Voyager", "20000229", "07:15");
     await tab("Calendar");
     await select("2");
@@ -404,7 +460,7 @@ const bytes = (b) => crypto.createHash("sha256").update(b).digest("hex");
       requests.every(
         (s) =>
           (s.startsWith("GET " + url) &&
-            /^(?:app\.css|(?:app|core|model|space|catalog|art|card|assets|exports|storage)\.mjs)$/.test(
+            /^(?:app\.css|(?:app|core|model|space|catalog|art|card|assets|exports|storage|zones|zone-data)\.mjs)$/.test(
               s.slice(("GET " + url).length).split("?")[0],
             ) &&
             s.endsWith("?v=" + version) &&
@@ -633,6 +689,35 @@ const bytes = (b) => crypto.createHash("sha256").update(b).digest("hex");
       "Catalog opt-in, persistence, filtered overlap, cards, ICS, Space coverage and reset passed",
     );
     await desktop();
+    const legacy = {
+      ...fixture("kept", "Founding", "1776-07-04", "Other event"),
+      time: "09:15",
+      zone: "US/Eastern",
+    };
+    await seed([legacy]);
+    await tab("Events");
+    await p.locator("[data-edit]").first().click();
+    assert.equal(await p.inputValue("[name=kind]"), "Anniversary");
+    assert.equal(await p.inputValue("[name=zone]"), legacy.zone);
+    assert.match(await p.innerText("#zoneWhen"), /Approximate/);
+    await p.click("#chooseZone");
+    assert.equal(await firstZone.getAttribute("data-zone"), "America/Chicago");
+    assert.match(await p.innerText('[data-zone="US/Eastern"]'), /Selected/);
+    await p.click("#zonePicker [data-close]");
+    await p.click("#editor [data-close]");
+    const savedEvents = () =>
+      p.evaluate(
+        () => JSON.parse(localStorage.getItem("orbital.web.v1")).events,
+      );
+    assert.deepEqual(await savedEvents(), [legacy]);
+    await p.locator("[data-edit]").first().click();
+    await p.fill("[name=title]", "Founding day");
+    await tap("Save event");
+    await p.reload();
+    await p.waitForSelector(".grid");
+    assert.deepEqual(await savedEvents(), [
+      { ...legacy, title: "Founding day", kind: "Anniversary" },
+    ]);
     await seed(collisions);
     await mobile();
     await select("2");

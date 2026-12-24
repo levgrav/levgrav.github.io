@@ -400,3 +400,82 @@ await assert.rejects(loadAsset("unknown"), /Unknown/);
 console.log(
   "Invalid data, read-only recovery, cancellation, export and file integrity checks passed",
 );
+
+import { offsetAt, zoneResults, utcLabel, describeZone } from "./zones.mjs";
+{
+  const current = "US/Eastern",
+    device = "America/Chicago";
+  const offsets = (id) => offsetAt(id, "2025-07-01", "12:00");
+  const find = (q) => zoneResults(q, current, device, offsets);
+  const ids = (q) => find(q).map((p) => p.id);
+  const all = find("");
+  assert.equal(all[0].id, device);
+  assert.equal(all[1].id, current);
+  assert.equal(describeZone(current).label, "New York, NY, United States");
+  assert.equal(new Set(ids("")).size, all.length);
+  assert(all.length > 380);
+  for (const place of all) assert(Number.isFinite(offsets(place.id)));
+  for (const [input, id] of [
+    ["central time", "America/Chicago"],
+    ["UTC+5:45", "Asia/Kathmandu"],
+    ["Nepal", "Asia/Kathmandu"],
+    ["San Francisco", "America/Los_Angeles"],
+    ["California", "America/Los_Angeles"],
+    ["pacific time", "America/Los_Angeles"],
+    ["PST", "America/Los_Angeles"],
+    ["IST", "Asia/Kolkata"],
+    ["GMT-04:00", "America/New_York"],
+    ["new york", "America/New_York"],
+    ["San J", "America/Costa_Rica"],
+    ["Sao Paulo", "America/Sao_Paulo"],
+    ["Australia", "Australia/Eucla"],
+    ["Europe/Berlin", "Europe/Berlin"],
+    ["CET", "Europe/Berlin"],
+    ["India", "Asia/Kolkata"],
+  ])
+    assert(ids(input).includes(id), input);
+  assert(!ids("EST").includes("Europe/Berlin"));
+  assert(!ids("India").includes("America/Indiana/Indianapolis"));
+  assert.deepEqual(ids("NoPlace/Neverland"), []);
+  assert.deepEqual(ids("US/Eastern"), ["US/Eastern"]);
+  assert.deepEqual(ids("Etc/GMT+5"), ["Etc/GMT+5"]);
+  assert.deepEqual(ids("UTC"), ["UTC"]);
+  assert.deepEqual(ids("UTC+05:66"), []);
+  for (const [id, date, time, label] of [
+    ["America/New_York", "2025-01-02", "", "UTC−05:00"],
+    ["America/New_York", "2025-07-02", "", "UTC−04:00"],
+    ["America/New_York", "2025-03-09", "02:30", "UTC−04:00"],
+    ["America/New_York", "2025-11-02", "01:30", "UTC−04:00"],
+    ["Australia/Adelaide", "2025-01-12", "", "UTC+10:30"],
+    ["Pacific/Chatham", "2025-07-12", "", "UTC+12:45"],
+    ["Asia/Kathmandu", "2025-07-12", "", "UTC+05:45"],
+    ["UTC", "1776-07-04", "", "UTC+00:00"],
+    ["UTC", "0001-01-01", "", "UTC+00:00"],
+    ["Etc/GMT+5", "2025-07-12", "", "UTC−05:00"],
+  ])
+    assert.equal(utcLabel(offsetAt(id, date, time)), label);
+  assert.equal(utcLabel(-17762), "UTC−04:56:02");
+  assert.equal(
+    offsetAt("America/New_York", "", "", Date.parse("2025-07-02T00:00Z")),
+    -14400,
+  );
+  const old = {
+    id: "day",
+    title: "Founding",
+    date: "1776-07-04",
+    time: "09:15",
+    zone: current,
+    kind: "Other event",
+  };
+  for (const mode of ["jpl", "calendar"]) {
+    const value = library(JSON.stringify({ mode, events: [old] }));
+    const upgraded = value.events[0];
+    assert.deepEqual(upgraded, { ...old, kind: "Anniversary" });
+    assert.equal(orbit(upgraded, 2).start, orbit(old, 2).start);
+    assert.equal(library(JSON.stringify(value)).events[0].zone, current);
+  }
+  console.log(
+    "Zone search, offsets and legacy event migration passed",
+    all.length,
+  );
+}

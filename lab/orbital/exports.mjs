@@ -1,4 +1,4 @@
-import { names } from "./core.mjs?v=0.7.2";
+import { names } from "./core.mjs?v=0.8.0";
 export function download(blob, name) {
   const link = document.createElement("a");
   link.download = name;

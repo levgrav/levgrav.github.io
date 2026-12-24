@@ -2,6 +2,12 @@
 
 [Open Orbital](https://levgrav.github.io/lab/orbital/) · [Android releases](https://github.com/levgrav/orbital/releases)
 
+**Web v0.8.0** pairs with Android 0.8.0. **Original time zone** opens a separate search field above an alphabetical list. The browser zone is detected locally and highlighted. New events default to that zone. Editing preserves the saved ID, even an older spelling. Type a city, country, state, regional name, abbreviation, GMT or UTC offset, or full zone ID. Arrow keys navigate, Enter selects a focused or unique result, and Escape cancels. Displayed offsets use the original event's rules and fall back to current offsets while the date is incomplete.
+
+**Birthday** and **Anniversary** are the only options. Reading **Other event** treats it as an anniversary without writing to storage. Saving keeps the event's ID, date, time and zone. Before releasing, verify edit, cancel, save and reload with an older library.
+
+The selector follows [NN/g's research](https://www.nngroup.com/articles/time-zone-selectors/). The [Android generator](https://github.com/levgrav/orbital/blob/main/tools/zones.mjs) writes `zone-data.mjs` and Android's matching raw resource from public-domain tzdb names. Regional abbreviations and nearby cities are search hints. Review the representative zone ID and check ambiguous matches. Historical offsets can vary across devices.
+
 **Web v0.7.2** pairs with [Android v0.7.2](https://github.com/levgrav/orbital/releases/tag/v0.7.2). The [security review and plan](https://github.com/levgrav/orbital/blob/v0.7.2/SECURITY.md) covers both clients. Persistence, ephemeris verification and exports have independent modules. The app opens only in a top-level tab. It enforces a same-origin content policy, suppresses referrers and verifies both orbital files by size and SHA-256 before decoding. Use HTTPS or loopback for Web Crypto. If verification fails, retry the download or use Calendar-aligned. The physical view requires verified data.
 
 **Web v0.7.1** pairs with [Android v0.7.1](https://github.com/levgrav/orbital/releases/tag/v0.7.1). Space ranks visible schematic rings by increasing reference orbital period, equivalent to ordering by representative semi-major axis around the Sun. Equal gaps illustrate order only. Ceres is between Mars and Jupiter. Hidden bodies and those outside coverage take no slots. The projected positions, physical orbit paths and progress calculations are unchanged.
