@@ -1,6 +1,12 @@
-import { catalog, defaults, selection } from "./catalog.mjs?v=0.8.2";
-import { names, colors, orbit, kernel, withHorizons } from "./core.mjs?v=0.8.2";
-import { mascot } from "./art.mjs?v=0.8.2";
+import { catalog, defaults, selection } from "./catalog.mjs?v=0.8.2-web.1";
+import {
+  names,
+  colors,
+  orbit,
+  kernel,
+  withHorizons,
+} from "./core.mjs?v=0.8.2-web.1";
+import { mascot } from "./art.mjs?v=0.8.2-web.1";
 import {
   esc,
   opts,
@@ -11,19 +17,19 @@ import {
   tracks,
   between,
   choices,
-} from "./model.mjs?v=0.8.2";
-import { space } from "./space.mjs?v=0.8.2";
-import { milestone, drawCard } from "./card.mjs?v=0.8.2";
+} from "./model.mjs?v=0.8.2-web.1";
+import { space } from "./space.mjs?v=0.8.2-web.1";
+import { milestone, drawCard } from "./card.mjs?v=0.8.2-web.1";
 
-import { setupZonePicker } from "./zones.mjs?v=0.8.2";
-import { openLibrary } from "./storage.mjs?v=0.8.2";
-import { loadAsset } from "./assets.mjs?v=0.8.2";
+import { setupZonePicker } from "./zones.mjs?v=0.8.2-web.1";
+import { openLibrary } from "./storage.mjs?v=0.8.2-web.1";
+import { loadAsset } from "./assets.mjs?v=0.8.2-web.1";
 import {
   webAppUrl,
   download,
   calendarFile,
   deliverCard,
-} from "./exports.mjs?v=0.8.2";
+} from "./exports.mjs?v=0.8.2-web.1";
 
 // A static Pages document cannot set frame-ancestors in HTTP response headers.
 if (window.self !== window.top) {
@@ -51,13 +57,13 @@ const views = {
     "Coming around again",
     "Every orbit is another reason to celebrate.",
   ],
-  Progress: [
+  Orbits: [
     "◎",
     0,
     "The birthday race",
     "Which orbit will bring the next party?",
   ],
-  Events: [
+  People: [
     "♥",
     2,
     "Your cosmic guest list",
@@ -174,6 +180,7 @@ form.onsubmit = async (ev) => {
   view = "Upcoming";
   await save();
   render();
+  if (view === "Upcoming") window.scrollTo(0, 0);
 };
 $("#remove").onclick = async () => {
   if (confirm("Delete this event and all its celebrations?")) {
@@ -187,18 +194,48 @@ $("#remove").onclick = async () => {
 document.addEventListener("click", (e) => {
   if (e.target.hasAttribute("data-close")) e.target.closest("dialog").close();
 });
-$("nav").innerHTML = Object.entries(views)
+const navigation = $("nav");
+navigation.innerHTML = Object.entries(views)
   .map(
     ([label, [icon]]) =>
-      `<button data-view="${label}"><span aria-hidden="true">${icon}</span>${label}</button>`,
+      `<button type="button" aria-controls="view" data-view="${label}"><span aria-hidden="true">${icon}</span>${label}</button>`,
   )
   .join("");
-$("nav").onclick = (e) => {
-  const button = e.target.closest("[data-view]");
-  if (button) {
-    view = button.dataset.view;
+// Keep the last control reachable even with a home indicator or enlarged text.
+new ResizeObserver(() => {
+  document.documentElement.style.setProperty(
+    "--nav-height",
+    navigation.offsetHeight + "px",
+  );
+}).observe(navigation, { box: "border-box" });
+
+function navigate(destination) {
+  if (destination !== view) {
+    view = destination;
     render();
   }
+  window.scrollTo(0, 0);
+}
+navigation.onclick = (event) => {
+  const button = event.target.closest("button[data-view]");
+  if (button) navigate(button.dataset.view);
+};
+// Native buttons retain Tab, Enter and Space. Arrows move focus without loading a view.
+navigation.onkeydown = (event) => {
+  if (event.altKey || event.ctrlKey || event.metaKey || event.shiftKey) return;
+  const buttons = [...navigation.children];
+  const index = buttons.indexOf(event.target);
+  const next = {
+    ArrowRight: index + 1,
+    ArrowDown: index + 1,
+    ArrowLeft: index - 1,
+    ArrowUp: index - 1,
+    Home: 0,
+    End: buttons.length - 1,
+  }[event.key];
+  if (index < 0 || !Number.isInteger(next)) return;
+  event.preventDefault();
+  buttons[(next + buttons.length) % buttons.length].focus();
 };
 mode.onchange = async () => {
   await save();
@@ -209,7 +246,7 @@ function needsData() {
   return (
     (!position || needSmall()) &&
     (view === "Space" ||
-      (events.length && view !== "Events" && mode.value === "jpl"))
+      (events.length && view !== "People" && mode.value === "jpl"))
   );
 }
 function loadKernel() {
@@ -246,7 +283,7 @@ async function load() {
     }
     return;
   }
-  if (view === "Space" || (mode.value === "jpl" && view !== "Events")) render();
+  if (view === "Space" || (mode.value === "jpl" && view !== "People")) render();
 }
 const activePosition = () => (mode.value === "jpl" ? position : null);
 const visible = () => events.filter((e) => !filter || e.id === filter);
@@ -287,7 +324,7 @@ $("#loadExample").onclick = async () => {
   try {
     await loadKernel();
     comparison();
-    if (view === "Events") render();
+    if (view === "People") render();
   } catch {
     $("#physical").textContent =
       "Unable to load or verify DE440. Check your connection and try again.";
@@ -343,7 +380,7 @@ function list(items) {
         return heading + row(a, i);
       })
       .join("") ||
-    "<p>No celebrations for this selection. Open Progress for later dates.</p>";
+    "<p>No celebrations for this selection. Open Orbits for later dates.</p>";
   applyColors();
   $("#rows").onclick = (e) => {
     const b = e.target.closest("[data-row]");
@@ -448,8 +485,11 @@ function render() {
     (enabled.join() === defaults.join()
       ? "8 planets"
       : enabled.length + " selected");
-  for (const b of $("nav").children)
-    b.setAttribute("aria-pressed", b.dataset.view === view);
+  for (const button of navigation.children) {
+    if (button.dataset.view === view)
+      button.setAttribute("aria-current", "page");
+    else button.removeAttribute("aria-current");
+  }
   const [, planet, title, subtitle] = views[view];
   $(".hero").hidden = view === "Space";
   $("h1").textContent = title;
@@ -466,7 +506,7 @@ function render() {
     $(".empty button").onclick = () => edit();
     return;
   }
-  if (view === "Events") {
+  if (view === "People") {
     const now = Date.now();
     output.innerHTML =
       "<h2>Saved events</h2>" +
@@ -496,8 +536,7 @@ function render() {
           filter = b.dataset.orbits;
           planets = [...enabled];
           custom = false;
-          view = "Progress";
-          render();
+          navigate("Orbits");
         }),
     );
     return;
@@ -702,7 +741,7 @@ setInterval(() => {
     !editor.open &&
     !needsData() &&
     events.length &&
-    ["Upcoming", "Progress"].includes(view) &&
+    ["Upcoming", "Orbits"].includes(view) &&
     !output.contains(document.activeElement)
   )
     timeline();

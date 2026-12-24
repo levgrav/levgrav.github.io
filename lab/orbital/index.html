@@ -7,12 +7,15 @@
       content="default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self'; connect-src 'self'; base-uri 'none'; form-action 'none'; object-src 'none'; frame-src 'none'; worker-src 'none'"
     />
     <meta name="referrer" content="no-referrer" />
-    <meta name="viewport" content="width=device-width,initial-scale=1" />
+    <meta
+      name="viewport"
+      content="width=device-width,initial-scale=1,viewport-fit=cover,interactive-widget=resizes-content"
+    />
     <meta name="theme-color" content="#15132a" />
     <title>Orbital · Planetary celebrations</title>
     <link rel="icon" href="saturn.svg" type="image/svg+xml" />
-    <link rel="stylesheet" href="app.css?v=0.8.2" />
-    <script type="module" src="app.mjs?v=0.8.2"></script>
+    <link rel="stylesheet" href="app.css?v=0.8.2-web.1" />
+    <script type="module" src="app.mjs?v=0.8.2-web.1"></script>
   </head>
   <body>
     <header>
@@ -21,6 +24,7 @@
         ><img src="saturn.svg" width="42" height="42" alt="" />Orbital</strong
       ><button id="add" class="cta">＋ Add event</button>
     </header>
+    <nav aria-label="Orbital sections"></nav>
     <main>
       <div class="hero">
         <div>
@@ -31,23 +35,22 @@
         </div>
         <div id="party"></div>
       </div>
-      <div class="bar">
-        <nav aria-label="Views"></nav>
+      <div class="bar controls">
         <div class="method">
           <select aria-label="Calculation method" id="mode">
             <option value="calendar">Calendar-aligned</option>
             <option value="jpl">Astronomical (JPL)</option></select
           ><button id="compare">Compare</button>
         </div>
+        <button id="bodies" aria-haspopup="dialog">Choose bodies</button>
       </div>
-      <button id="bodies" aria-haspopup="dialog">Choose bodies</button>
       <dialog id="bodyPicker" aria-labelledby="bodyHeading"></dialog>
       <div id="storage" role="alert"></div>
       <div id="notice" role="status"></div>
       <div id="filters" class="bar"></div>
       <div id="view"></div>
       <p class="sub">
-        Orbital Web &middot; v0.8.2 &middot; Android v0.8.2 &middot;
+        Orbital Web &middot; v0.8.2-web.1 &middot; Android v0.8.2 &middot;
         <a
           href="https://github.com/levgrav/levgrav.github.io/blob/main/lab/orbital/README.md"
           >Version notes</a

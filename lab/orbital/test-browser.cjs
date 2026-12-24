@@ -85,7 +85,61 @@ const bytes = (b) => crypto.createHash("sha256").update(b).digest("hex");
       await p.getByRole("button", { name, exact: true }).first().click();
       await waitForSave();
     };
-    const tab = async (name) => p.click('[data-view="' + name + '"]');
+    const nav = p.getByRole("navigation", { name: "Orbital sections" });
+    const destinations = ["Calendar", "Upcoming", "Orbits", "People", "Space"];
+    const current = async (name) => {
+      assert.deepEqual(
+        await nav
+          .locator('[aria-current="page"]')
+          .evaluateAll((nodes) => nodes.map((n) => n.dataset.view)),
+        [name],
+      );
+    };
+    const tab = async (name) => {
+      await nav.getByRole("button", { name, exact: true }).click();
+      await current(name);
+    };
+    const checkNav = async (name, rail) => {
+      await current(name);
+      assert.equal(await p.locator("nav").count(), 1);
+      assert.deepEqual(
+        await nav
+          .locator("button")
+          .evaluateAll((nodes) => nodes.map((b) => b.dataset.view)),
+        destinations,
+      );
+      assert.deepEqual(
+        await nav.locator("span[aria-hidden=true]").allTextContents(),
+        ["▦", "✦", "◎", "♥", "☉"],
+      );
+      const box = await nav.boundingBox(),
+        main = await p.locator("main").boundingBox();
+      const { width, height } = p.viewportSize();
+      assert(
+        box.x >= 0 &&
+          box.x + box.width <= width + 1 &&
+          box.y >= 0 &&
+          box.y + box.height <= height + 1,
+      );
+      if (rail) assert(box.x + box.width < main.x);
+      else assert(Math.abs(box.y + box.height - height) <= 1);
+      let end = 0;
+      for (const name of destinations) {
+        const button = nav.getByRole("button", { name, exact: true });
+        const r = await button.boundingBox();
+        assert(r.width >= 44 && r.height >= 44);
+        assert((rail ? r.y : r.x) >= end - 1);
+        end = rail ? r.y + r.height : r.x + r.width;
+        assert(
+          await button.evaluate(
+            (el) =>
+              el.scrollWidth <= el.clientWidth + 1 &&
+              el.scrollHeight <= el.clientHeight + 1,
+          ),
+        );
+      }
+      await check();
+    };
     const check = async () =>
       assert(
         await p.evaluate(
@@ -152,6 +206,29 @@ const bytes = (b) => crypto.createHash("sha256").update(b).digest("hex");
     assert.equal(await p.getAttribute('script[type="module"]', "src"), entry);
     assert(requests.includes("GET " + url + entry));
     await shotPage("welcome");
+    await checkNav("Calendar", true);
+    await nav.getByRole("button", { name: "Calendar" }).focus();
+    await p.keyboard.press("ArrowRight");
+    await current("Calendar");
+    await p.keyboard.press("Enter");
+    await current("Upcoming");
+    await p.keyboard.press("End");
+    assert.equal(
+      await p.evaluate(() => document.activeElement.dataset.view),
+      "Space",
+    );
+    await p.keyboard.press("Home");
+    await p.keyboard.press("Space");
+    await current("Calendar");
+    for (const [width, height, rail] of [
+      [320, 640, false],
+      [844, 390, false],
+      [1024, 700, true],
+    ]) {
+      await p.setViewportSize({ width, height });
+      await checkNav("Calendar", rail);
+    }
+    await desktop();
     await p.click("#add");
     assert.deepEqual(await p.locator("[name=kind] option").allTextContents(), [
       "Birthday",
@@ -269,16 +346,16 @@ const bytes = (b) => crypto.createHash("sha256").update(b).digest("hex");
     );
     await p.reload();
     await p.waitForSelector(".grid");
-    await tab("Events");
+    await tab("People");
     assert.equal(await p.locator("[data-edit]").count(), 5);
     await p.locator("[data-edit]").first().click();
     await p.fill("[name=title]", "Aria");
     await tap("Save event");
     await p.reload();
-    await tab("Events");
+    await tab("People");
     assert.match(await p.locator("#view").innerText(), /Aria/);
     await add("Remove me", "00040229", "00:00", "Anniversary", "UTC");
-    await tab("Events");
+    await tab("People");
     await p
       .locator(".row")
       .filter({ hasText: "Remove me" })
@@ -319,6 +396,19 @@ const bytes = (b) => crypto.createHash("sha256").update(b).digest("hex");
     await mobile();
     await shotPage("mobile-calendar");
     await p.screenshot({ path: shot("mobile-calendar-full"), fullPage: true });
+    await checkNav("Calendar", false);
+    await p.evaluate(() =>
+      window.scrollTo(0, document.documentElement.scrollHeight),
+    );
+    const lastControl = await p.locator("summary").boundingBox();
+    assert(lastControl.y + lastControl.height <= (await nav.boundingBox()).y);
+    await tab("Upcoming");
+    assert.equal(await p.evaluate(() => scrollY), 0);
+    await tab("Calendar");
+    assert.equal(await p.locator("#rows .row").count(), 5);
+    console.log(
+      "Responsive navigation, keyboard activation, scroll clearance and selection passed",
+    );
     await p.selectOption("#person", { label: "Aria" });
     await day(8);
     assert.equal(await p.locator("#rows .row").count(), 1);
@@ -360,7 +450,7 @@ const bytes = (b) => crypto.createHash("sha256").update(b).digest("hex");
     assert(await p.locator("#png").isDisabled());
     await p.click("#info [data-close]");
     await desktop();
-    await tab("Progress");
+    await tab("Orbits");
     await select("");
     assert.equal(await p.locator("#rows .row").count(), 8);
     assert.equal(await p.locator(".frequency").count(), 8);
@@ -439,9 +529,11 @@ const bytes = (b) => crypto.createHash("sha256").update(b).digest("hex");
     await p.click("#plus");
     await p.click("#plus");
     assert.match(await p.locator("#distance").innerText(), /2.7/);
-    const bbox = await p.locator(".space").boundingBox();
     const transform = () => p.locator("#paths").getAttribute("transform");
     const before = await transform();
+    await tab("Space");
+    assert.equal(await transform(), before);
+    const bbox = await p.locator(".space").boundingBox();
     await p.mouse.move(bbox.x + 90, bbox.y + 180);
     await p.mouse.down();
     await p.mouse.move(bbox.x + 120, bbox.y + 190, { steps: 5 });
@@ -481,7 +573,7 @@ const bytes = (b) => crypto.createHash("sha256").update(b).digest("hex");
     await p.click("#now");
     await p.fill("#mapdate", "1550-01-01");
     assert.equal(await p.locator("[data-planet]").count(), 8);
-    await tab("Events");
+    await tab("People");
     await p.selectOption("#mode", "jpl");
     await waitForSave();
     await p.waitForFunction(
@@ -676,7 +768,7 @@ const bytes = (b) => crypto.createHash("sha256").update(b).digest("hex");
     console.log(
       "Rendered schematic rings, markers, origins and trails passed in both modes",
     );
-    await tab("Progress");
+    await tab("Orbits");
     await p.selectOption("#person", { label: "Nova" });
     assert.equal(await p.locator(".frequency").count(), 18);
     for (const title of ["Encke", "Pluto", "Swift–Tuttle"]) {
@@ -717,7 +809,7 @@ const bytes = (b) => crypto.createHash("sha256").update(b).digest("hex");
       .first();
     await overlapping.click();
     assert.equal(await p.locator("#rows .row").count(), 2);
-    await tab("Progress");
+    await tab("Orbits");
     await p.selectOption("#mode", "jpl");
     await waitForSave();
     await p.waitForSelector(".frequency", { timeout: 120000 });
@@ -752,7 +844,7 @@ const bytes = (b) => crypto.createHash("sha256").update(b).digest("hex");
       zone: "US/Eastern",
     };
     await seed([legacy]);
-    await tab("Events");
+    await tab("People");
     await p.locator("[data-edit]").first().click();
     assert.equal(await p.inputValue("[name=kind]"), "Anniversary");
     assert.equal(await p.inputValue("[name=zone]"), legacy.zone);
@@ -946,7 +1038,7 @@ const bytes = (b) => crypto.createHash("sha256").update(b).digest("hex");
     assert.equal(unexpectedFiles, 0);
     p.off("download", trackFile);
     console.log("Cancelled, failed and stale card handoffs left no downloads");
-    await tab("Progress");
+    await tab("Orbits");
     await p.selectOption("#person", { label: "Finley" });
     await select("");
     const images = new Set();
