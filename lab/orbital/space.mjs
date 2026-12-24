@@ -1,8 +1,8 @@
-import { names, colors, periods, day, orbit } from "./core.mjs?v=0.7.0";
-import { opts } from "./model.mjs?v=0.7.0";
-import { mascot } from "./art.mjs?v=0.7.0";
+import { names, colors, periods, day, orbit } from "./core.mjs?v=0.7.1";
+import { opts } from "./model.mjs?v=0.7.1";
+import { mascot } from "./art.mjs?v=0.7.1";
 
-import { catalog, defaults } from "./catalog.mjs?v=0.7.0";
+import { catalog, defaults } from "./catalog.mjs?v=0.7.1";
 
 const AU = 149597870.7;
 
@@ -54,6 +54,19 @@ export function solarTracks(event, time, position, enabled = defaults) {
     };
   });
 }
+// For solar orbits the reference period ranks semi-major axes (Kepler's third law).
+// Only visible bodies get rings. Leave the catalog and drawing order alone.
+export function schematicRings(visible) {
+  const ordered = [...visible].sort((a, b) => {
+    const byPeriod = periods[a] - periods[b];
+    if (byPeriod) return byPeriod;
+    const x = catalog[a].id,
+      y = catalog[b].id;
+    return x < y ? -1 : x > y ? 1 : 0;
+  });
+  return new Map(ordered.map((p, index) => [p, index + 1]));
+}
+
 const au = (point) => Math.hypot(point.x, point.y) / AU;
 let scale = false,
   focus = 2,
@@ -76,7 +89,8 @@ export function space(output, events, position, preferred, enabled = defaults) {
   const all = solarTracks(event, t, position, enabled);
   const tracks = all.filter((o) => o.current);
   const hidden = all.filter((o) => !o.current).map((o) => names[o.p]);
-  const ring = (p) => (tracks.findIndex((o) => o.p === p) + 1) / tracks.length;
+  const rings = schematicRings(tracks.map(({ p }) => p));
+  const ring = (p) => rings.get(p) / rings.size;
   if (!tracks.some((o) => o.p === focus)) focus = tracks[0]?.p ?? enabled[0];
   const maxAU = Math.max(31, ...tracks.flatMap((o) => o.points.map(au)));
   const outside = !tracks.length;
@@ -109,7 +123,7 @@ export function space(output, events, position, preferred, enabled = defaults) {
       ${hidden.length ? `<p class="sub">Outside coverage · ${hidden.join(", ")}</p>` : ""}
       <p class="sub">${outside ? "" : new Date(t).toUTCString()}${when === "event" && !event.time ? " · Midnight assumed in the original zone" : ""}</p>
       <p class="sub">${event && tracks.some((o) => !o.origin) ? "Original positions and trails require a covered event date." : event && when !== "event" ? "Solid dots show the selected instant. Rings mark original positions. Bright trails show the orbit completed since the last return." : "Solid dots show the selected instant."}</p>
-      <p class="sub">JPL DE440 planets and sampled Horizons estimates · J2000 ecliptic plane. Only covered arcs are shown. Physical returns can differ from calendar celebrations. ${scale ? "Paths use true projected distances." : "Evenly spaced rings show direction."} Markers are enlarged. Drag to pan, pinch to zoom or choose a body.</p>
+      <p class="sub">JPL DE440 planets and sampled Horizons estimates · J2000 ecliptic plane. Only covered arcs are shown. Physical returns can differ from calendar celebrations. ${scale ? "Paths use true projected distances." : "Rings are evenly spaced by orbital period, shortest first. Distances are not to scale."} Markers are enlarged. Drag to pan, pinch to zoom or choose a body.</p>
     </div></div></div>`;
   const $ = (s) => output.querySelector(s);
   const refresh = () => space(output, events, position, preferred, enabled);
@@ -203,7 +217,7 @@ export function space(output, events, position, preferred, enabled = defaults) {
         .join("");
     const { current, progress } = tracks.find((o) => o.p === focus);
     $("#distance").innerHTML =
-      `${mascot(focus)}<div><b>${names[focus]} · ${au(current).toFixed(3)} AU</b><span class="sub">${zoom.toFixed(1)}× zoom${progress ? " · " + (100 * progress.progress).toFixed(1) + "% of orbit" : ""}</span></div>`;
+      `${mascot(focus)}<div><b>${names[focus]} · ${au(current).toFixed(3)} AU</b>${scale ? "" : `<span class="sub">Ring ${rings.get(focus)} of ${rings.size} from the Sun</span>`}<span class="sub">${zoom.toFixed(1)}× zoom${progress ? " · " + (100 * progress.progress).toFixed(1) + "% of orbit" : ""}</span></div>`;
   }
   const clamp = (z) => Math.min(140, Math.max(0.7, z));
   function center() {

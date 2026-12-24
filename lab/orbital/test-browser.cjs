@@ -446,6 +446,80 @@ const bytes = (b) => crypto.createHash("sha256").update(b).digest("hex");
       ),
       samples,
     );
+    // Check the SVG itself, including the ring, the current marker, the original
+    // position and the angular trail. Measure in viewBox units at reset zoom.
+    const checkRings = async (expected) => {
+      const measured = await p.evaluate(() => {
+        const radius = (node) => {
+          const { e, f } = node.transform.baseVal.getItem(0).matrix;
+          return Math.hypot(e - 500, f - 500);
+        };
+        const originals = document.querySelectorAll("#markers > circle");
+        const paths = document.querySelectorAll("#paths > g");
+        return [...document.querySelectorAll("#markers [data-planet]")].map(
+          (node, i) => {
+            const ring = paths[i].querySelector("circle").r.baseVal.value;
+            const points = paths[i].querySelector("polyline.trail")?.points;
+            return {
+              id: +node.dataset.planet,
+              marker: radius(node),
+              original: radius(originals[i]),
+              ring,
+              trail: points
+                ? Array.from(points, (q) => Math.hypot(q.x, q.y))
+                : [],
+            };
+          },
+        );
+      });
+      assert.equal(measured.length, expected.length);
+      for (const m of measured) {
+        const slot = expected.indexOf(m.id) + 1;
+        assert(slot > 0 && m.trail.length > 0);
+        const r = (445 * slot) / expected.length;
+        for (const value of [m.marker, m.original, m.ring, ...m.trail]) {
+          assert(Math.abs(value - r) < 0.001, "wrong radius for body " + m.id);
+        }
+      }
+      await check();
+    };
+    const allRings = [
+      0, 1, 2, 3, 14, 8, 16, 15, 4, 5, 13, 6, 17, 7, 9, 10, 11, 12,
+    ];
+    await tab("Space");
+    await p.waitForSelector("[data-planet]", { timeout: 120000 });
+    await p.selectOption("#mapEvent", { label: "Nova" });
+    await p.click("#now");
+    await p.selectOption("#scale", "0");
+    await p.selectOption("#focus", "8");
+    await checkRings(allRings);
+    assert.match(await p.innerText("#distance"), /Ring 6 of 18/);
+    await p.locator("#view").screenshot({ path: shot("schematic-all") });
+    await p.selectOption("#mode", "jpl");
+    await checkRings(allRings);
+    await p.selectOption("#scale", "1");
+    assert.equal(await p.locator("#paths circle").count(), 0);
+    assert.equal(await p.locator("#paths polyline:not(.trail)").count(), 18);
+    assert.doesNotMatch(await p.innerText("#distance"), /Ring/);
+    await p.selectOption("#scale", "0");
+    await mobile();
+    await p.click("#bodies");
+    for (const i of [0, 1, 2]) await p.uncheck('[data-group="' + i + '"]');
+    for (const i of [3, 4, 8]) await p.check('[data-body="' + i + '"]');
+    await p.click("#applyBodies");
+    await checkRings([3, 8, 4]);
+    assert.match(await p.innerText("#distance"), /Ring 2 of 3/);
+    await p.screenshot({ path: shot("schematic-ceres"), fullPage: true });
+    await p.selectOption("#mode", "calendar");
+    await checkRings([3, 8, 4]);
+    await desktop();
+    await p.click("#bodies");
+    for (const i of [0, 1, 2]) await p.check('[data-group="' + i + '"]');
+    await p.click("#applyBodies");
+    await checkRings(allRings);
+    console.log(
+      "Rendered schematic rings, markers, origins and trails passed in both modes",
+    );
     await tab("Progress");
     await p.selectOption("#person", { label: "Nova" });
     assert.equal(await p.locator(".frequency").count(), 18);

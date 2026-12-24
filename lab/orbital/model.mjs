@@ -1,5 +1,5 @@
-import { defaults } from "./catalog.mjs?v=0.7.0";
-import { orbit } from "./core.mjs?v=0.7.0";
+import { defaults } from "./catalog.mjs?v=0.7.1";
+import { orbit } from "./core.mjs?v=0.7.1";
 export const esc = (s) =>
   String(s)
     .replaceAll("&", "&amp;")

@@ -2,6 +2,8 @@
 
 [Open Orbital](https://levgrav.github.io/lab/orbital/) · [Android releases](https://github.com/levgrav/orbital/releases)
 
+**Web v0.7.1** pairs with [Android v0.7.1](https://github.com/levgrav/orbital/releases/tag/v0.7.1). Space ranks visible schematic rings by increasing reference orbital period, equivalent to ordering by representative semi-major axis around the Sun. Equal gaps illustrate order only. Ceres is between Mars and Jupiter. Hidden bodies and those outside coverage take no slots. The projected positions, physical orbit paths and progress calculations are unchanged.
+
 **Web v0.7.0** pairs with [Android v0.7.0](https://github.com/levgrav/orbital/tree/v0.7.0) and its [signed prerelease](https://github.com/levgrav/orbital/releases/tag/v0.7.0). Choose bodies starts with just the eight planets, including on upgrades. Select categories or individual bodies and apply, or restore Planets only. The ten additions are Ceres, Pluto, Haumea, Makemake, Eris, 1P/Halley, 2P/Encke, 67P/Churyumov–Gerasimenko, 9P/Tempel 1 and 109P/Swift–Tuttle. The selection persists separately from events and applies to all views, coincident cards and calendar export. Quick filters narrow that selection. Each browser and Android keeps its own data.
 
 **Web v0.6.2-web.3** gives the entry script a versioned URL so browsers fetch the current sharing code even with an older script in cache. Reloading keeps saved events. The link on the card still points to the canonical web address.

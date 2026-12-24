@@ -11,7 +11,7 @@ import {
   library,
   validDate,
 } from "./model.mjs";
-import { solarTracks } from "./space.mjs";
+import { solarTracks, schematicRings } from "./space.mjs";
 import { milestone } from "./card.mjs";
 import { orbit, kernel } from "./core.mjs";
 const data = read("de440xy.eph");
@@ -216,6 +216,47 @@ assert.deepEqual(defaults, [0, 1, 2, 3, 4, 5, 6, 7]);
 assert.deepEqual(selection(undefined), defaults);
 assert.deepEqual(selection(["CERES", "HALLEY"]), [8, 13]);
 assert.deepEqual(selection(["invalid"]), defaults);
+const orbitOrder = [
+  "MERCURY",
+  "VENUS",
+  "EARTH",
+  "MARS",
+  "ENCKE",
+  "CERES",
+  "TEMPEL",
+  "CHURYUMOV",
+  "JUPITER",
+  "SATURN",
+  "HALLEY",
+  "URANUS",
+  "SWIFT_TUTTLE",
+  "NEPTUNE",
+  "PLUTO",
+  "HAUMEA",
+  "MAKEMAKE",
+  "ERIS",
+];
+assert.equal(orbitOrder.length, catalog.length);
+const bodyIndices = catalog.map((b) => b.index);
+for (const visible of [
+  bodyIndices,
+  [...bodyIndices].reverse(),
+  defaults,
+  [4, 3, 8],
+  [13, 14, 7, 9],
+  [8],
+  [],
+]) {
+  const input = Object.freeze([...visible]);
+  const slots = schematicRings(input);
+  const ids = visible.map((i) => catalog[i].id);
+  const expected = orbitOrder.filter((id) => ids.includes(id));
+  assert.equal(slots.size, expected.length);
+  visible.forEach((p) =>
+    assert.equal(slots.get(p), expected.indexOf(catalog[p].id) + 1),
+  );
+}
+console.log("All 18 schematic rings, subsets and reversed input passed");
 const references = rows("horizons-reference.csv").slice(1);
 assert.equal(references.length, 10);
 let worstKm = 0,

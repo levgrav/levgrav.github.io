@@ -1,6 +1,6 @@
-import { catalog, defaults, selection } from "./catalog.mjs?v=0.7.0";
-import { names, colors, orbit, kernel, withHorizons } from "./core.mjs?v=0.7.0";
-import { mascot } from "./art.mjs?v=0.7.0";
+import { catalog, defaults, selection } from "./catalog.mjs?v=0.7.1";
+import { names, colors, orbit, kernel, withHorizons } from "./core.mjs?v=0.7.1";
+import { mascot } from "./art.mjs?v=0.7.1";
 import {
   esc,
   opts,
@@ -12,9 +12,9 @@ import {
   tracks,
   between,
   choices,
-} from "./model.mjs?v=0.7.0";
-import { space } from "./space.mjs?v=0.7.0";
-import { milestone, drawCard } from "./card.mjs?v=0.7.0";
+} from "./model.mjs?v=0.7.1";
+import { space } from "./space.mjs?v=0.7.1";
+import { milestone, drawCard } from "./card.mjs?v=0.7.1";
 
 const $ = (selector) => document.querySelector(selector);
 const zone = Intl.DateTimeFormat().resolvedOptions().timeZone;

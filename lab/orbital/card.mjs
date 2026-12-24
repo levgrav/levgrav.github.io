@@ -1,4 +1,4 @@
-import { colors, names } from "./core.mjs?v=0.7.0";
+import { colors, names } from "./core.mjs?v=0.7.1";
 
 // Match CelebrationCards.kt. Never give the renderer an event or an original date.
 export function milestone({ e, p, n }) {
