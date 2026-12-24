@@ -32,7 +32,8 @@
     </section>
     <section>
       <h2>What I found</h2>
-      <p>DP earned higher average scores and was faster on the smaller problems I tested. As the problems grew, MCTS runtime per game increased more slowly, but it started from a much higher baseline. For the smaller cases, DP gave me both speed and an optimal strategy.</p>
+      <p>By reusing results for identical dice states, I cut the time to solve the re-roll problem from about an hour with depth-first search (DFS) to about 0.05 seconds with DP. That works out to a speedup of <strong>roughly 72,000&times;</strong> in my benchmark.</p>
+      <p>At comparable runtimes, DP earned higher average scores than MCTS. DP also ran faster on the smaller problems I tested, though MCTS runtime per game grew more slowly as problem size increased.</p>
       <h3>My contribution</h3>
       <p>I ran the experiments and wrote all the code except <code>results/visualizations.py</code>. Codex wrote that script and generated the plots and figures.</p>
       <p><a href="Final_Project.pdf">Dynamic Programming &amp; Monte Carlo Tree Search for Dice Throne&trade; &amp; Dice Re-Roll Problems (PDF)</a></p>
