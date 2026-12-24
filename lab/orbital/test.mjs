@@ -479,3 +479,75 @@ import { offsetAt, zoneResults, utcLabel, describeZone } from "./zones.mjs";
     all.length,
   );
 }
+
+// Same coordinates as BodyPortraitTest. The artwork must not depend on any private fields.
+import { patterns, portraitStars, obliquity, tiltLabel } from "./portrait.mjs";
+import { mascot } from "./art.mjs";
+const angles = [
+  0.034,
+  177.4,
+  23.4,
+  25.2,
+  3.1,
+  26.7,
+  97.8,
+  28.3,
+  4,
+  119.5,
+  null,
+  null,
+  null,
+  null,
+  null,
+  52,
+  16,
+  null,
+];
+assert.deepEqual(bodyIndices.map(obliquity), angles);
+assert.equal(tiltLabel(6), "Axial tilt 97.8° · retrograde");
+assert.equal(tiltLabel(13), "Tilt not shown");
+assert.equal(new Set(patterns.map((a) => a[0].join())).size, catalog.length);
+assert.deepEqual(
+  bodyIndices.map((p) => {
+    const stars = portraitStars([p]);
+    for (const party of [true, false]) {
+      const svg = mascot(p, party);
+      assert(
+        svg.includes(
+          "rotate(" + -(angles[p] ?? 0) + " 50 " + (party ? 50 : 59) + ")",
+        ),
+      );
+      assert(!svg.includes("NaN"));
+    }
+    return [...patterns[p].flat(), stars(1080), stars(1350)].join(",");
+  }),
+  [
+    "7,12,90,11,82,91,836,1249",
+    "81,92,9,80,21,7,582,544",
+    "8,7,78,7,82,92,808,11",
+    "18,90,18,11,88,15,859,160",
+    "90,82,12,89,21,11,494,167",
+    "12,11,77,7,82,89,896,1025",
+    "92,84,21,91,18,12,1006,1115",
+    "18,88,21,8,86,15,631,180",
+    "79,93,23,91,15,10,974,339",
+    "80,88,22,93,23,9,126,373",
+    "88,83,11,91,12,20,394,1036",
+    "86,91,12,80,11,10,854,999",
+    "14,82,14,12,92,14,591,667",
+    "88,81,15,88,13,15,236,1150",
+    "87,93,11,80,12,9,462,1217",
+    "79,89,10,91,8,14,456,754",
+    "86,89,15,84,13,15,811,1246",
+    "88,90,13,84,9,23,472,1217",
+  ],
+);
+const jointField = (last) => {
+  const stars = portraitStars([2, last]);
+  return Array.from({ length: 125 }, () => stars(1080));
+};
+assert.deepEqual(jointField(3), jointField(3));
+assert.notDeepEqual(jointField(3), jointField(1));
+console.log(
+  "All 18 tilt, upright fallback, star parity and joint seed fixtures passed",
+);

@@ -1,4 +1,5 @@
-import { colors, names } from "./core.mjs?v=0.8.0";
+import { obliquity, portraitStars } from "./portrait.mjs?v=0.8.1";
+import { colors, names } from "./core.mjs?v=0.8.1";
 
 // Match CelebrationCards.kt. Never give the renderer an event or an original date.
 export function milestone({ e, p, n }) {
@@ -144,25 +145,28 @@ export function drawCard(canvas, items, message) {
     }
     paint(color);
   }
-  function planet(p, x, y, r, tilt) {
+  function planet(p, x, y, r) {
     c.save();
     c.translate(x, y);
     c.scale(r / 100, r / 100);
-    c.rotate(rad(tilt));
     function ring(front) {
       if (p !== 5 && p !== 6) return;
       c.save();
-      c.rotate(rad(p === 5 ? -10 : -48));
       oval(0, 8, 162, 39, front ? paper : purple, 13, 0, front ? 180 : 360);
       c.restore();
     }
-    ring(false);
     if (p >= 13) {
+      c.save();
+      c.translate(0, 32);
       line(36, -15, 168, -102, colors[p] + "66", 43);
       line(30, -12, 155, -122, paper, 9);
       line(47, 4, 167, -65, colors[p], 12);
       spark(129, -125, 12, mint);
+      c.restore();
     }
+    c.rotate(rad(-(obliquity(p) ?? 0)));
+    c.translate(0, 32);
+    ring(false);
     dot(0, 6, 101, "#22183a44");
     dot(0, 0, 100, colors[p]);
     c.save();
@@ -289,29 +293,12 @@ export function drawCard(canvas, items, message) {
   bg.addColorStop(1, "#211934");
   c.fillStyle = bg;
   c.fillRect(0, 0, 1080, h);
-  // Kotlin Random(601) uses XorWow. Keep the star field stable while editing.
-  let x = 601,
-    y = 0,
-    z = 0,
-    w = 0,
-    v = -602,
-    add = 601 << 10;
-  function random() {
-    let t = x ^ (x >>> 2);
-    x = y;
-    y = z;
-    z = w;
-    w = v;
-    v = t ^ (t << 1) ^ v ^ (v << 4);
-    add = (add + 362437) | 0;
-    return ((v + add) >>> 8) / 16777216;
-  }
-  for (let i = 0; i < 64; i++) random();
+  const stars = portraitStars(items.map((item) => item.p));
   for (let i = 0; i < 125; i++) {
-    const sx = random() * 1080,
-      sy = random() * h;
+    const sx = stars(1080),
+      sy = stars(h);
     if (sx < 70 || sx > 1010 || sy < 660)
-      dot(sx, sy, 1 + random() * 3, "#ffeed755");
+      dot(sx, sy, 1 + stars(301) / 100, "#ffeed755");
   }
   rect(30, 30, 1020, h - 60, 65, "#cbb0ff50", 3);
   const serif = "bold SIZEpx Georgia, serif";
@@ -329,22 +316,24 @@ export function drawCard(canvas, items, message) {
     dot(89, 440, 17, mint);
     dot(978, 311, 12, peach);
     c.restore();
+    const sparks = portraitStars([item.p]);
     for (const right of [false, true]) {
       c.save();
       if (right) {
         c.translate(1080, 0);
         c.scale(-1, 1);
       }
-      spark(193, 215, 40, right ? peach : mint);
-      spark(300, 116, 17, paper);
-      spark(142, 417, 21, purple);
-      spark(250, 625, 22, paper);
+      c.translate(sparks(75) - 37, sparks(61) - 30);
+      spark(180, 215, 40, right ? peach : mint);
+      spark(280 + sparks(61) - 30, 116, 17, paper);
+      spark(142, 417 + sparks(61) - 30, 21, purple);
+      spark(250 + sparks(61) - 30, 625, 22, paper);
       line(190, 524, 208, 499, right ? purple : peach, 13);
       line(284, 263, 264, 246, right ? "#ff82ab" : paper, 12);
       dot(126, 301, 10, peach);
       c.restore();
     }
-    planet(item.p, 540, 422, 213, -7);
+    planet(item.p, 540, 352, item.p === 6 ? 174 : 210);
     text(item.name, 540, 747, 880, 142, 94, paper);
     text("Happy " + item.ordinal, 540, 882, 870, 116, 82, purple, serif);
     text(item.occasion + "!", 540, 987, 932, 127, 92, peach);
@@ -358,7 +347,12 @@ export function drawCard(canvas, items, message) {
         even = i % 2 === 0,
         x = even ? 703 : 377;
       rect(69, y - 159, 942, 318, 54, "#cec0ff17");
-      planet(item.p, even ? 264 : 816, y + 36, 104, even ? -9 : 9);
+      planet(
+        item.p,
+        even ? 264 : 816,
+        y,
+        item.p >= 13 ? 84 : item.p === 6 || item.p === 5 ? 86 : 97,
+      );
       text(item.name, x, y - 52, 538, 142, 75, paper);
       text(
         item.label,
@@ -370,7 +364,9 @@ export function drawCard(canvas, items, message) {
         even ? peach : mint,
         "bold SIZEpx system-ui, sans-serif",
       );
-      spark(even ? 127 : 955, y - 87, 17, purple);
+      const sparks = portraitStars([item.p]),
+        inset = 110 + sparks(32);
+      spark(even ? inset : 1080 - inset, y - 124 + sparks(43), 15, purple);
     });
   }
   const top = h - 282;

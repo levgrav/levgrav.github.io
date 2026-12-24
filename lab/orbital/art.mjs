@@ -1,10 +1,12 @@
-import { colors } from "./core.mjs?v=0.8.0";
+import { obliquity, patterns } from "./portrait.mjs?v=0.8.1";
+import { colors } from "./core.mjs?v=0.8.1";
 
 // Direct SVG translation of PartyArt.kt in its original 100-unit coordinates.
 let nextId = 0;
 export function mascot(p, party = true) {
   const id = "party" + nextId++,
     color = colors[p];
+  const [[x, y], [mx, my], [px, py]] = patterns[p];
   const ring = p === 5 || p === 6;
   let features;
   switch (p) {
@@ -40,11 +42,12 @@ export function mascot(p, party = true) {
   }
   return `<svg class="mascot" viewBox="0 0 100 100" aria-hidden="true" fill="#141127">
     <clipPath id="${id}"><circle cx="50" cy="59" r="29"/></clipPath>
-    ${ring ? `<ellipse cx="50" cy="59" rx="45" ry="13" fill="none" stroke="${color}" stroke-width="5" opacity=".7" transform="rotate(-16 50 59)"/>` : ""}
     ${p >= 13 ? `<path d="M95 22L56 58" stroke="${color}" stroke-width="17" opacity=".4"/><path d="M96 33L52 60" stroke="#fff5dd" stroke-width="5"/><path d="M84 18L60 49" stroke="${color}" stroke-width="4"/><circle cx="94" cy="48" r="2" fill="#fff5dd"/>` : ""}
+    <g transform="rotate(${-(obliquity(p) ?? 0)} 50 ${party ? 50 : 59})">
+    ${ring ? `<ellipse cx="50" cy="59" rx="45" ry="15" fill="none" stroke="${color}" stroke-width="5" opacity=".7"/>` : ""}
     <circle cx="50" cy="59" r="29" fill="${color}"/>
     <g clip-path="url(#${id})">${features}<circle cx="38" cy="39" r="14" fill="white" opacity=".2"/></g>
-    ${ring ? '<path d="M95 59A45 13 0 0 1 5 59" fill="none" stroke="#fff5dd" stroke-width="4" opacity=".8" transform="rotate(-16 50 59)"/>' : ""}
+    ${ring ? '<path d="M95 59A45 15 0 0 1 5 59" fill="none" stroke="#fff5dd" stroke-width="4" opacity=".8"/>' : ""}
     <circle cx="41" cy="61" r="3.3"/><circle cx="59" cy="61" r="3.3"/>
     <path d="M54.924 67.695 A5 4 0 0 1 45.076 67.695" fill="none" stroke="#141127" stroke-width="2"/>
     <g fill="#f38598" opacity=".6"><circle cx="33" cy="67" r="4"/><circle cx="67" cy="67" r="4"/></g>
@@ -53,8 +56,14 @@ export function mascot(p, party = true) {
         ? `<clipPath id="${id}hat"><path d="M34 36L55 6L69 37Z"/></clipPath>
       <g clip-path="url(#${id}hat)"><rect width="100" height="40" fill="#c3b5ff"/>
       <path d="M34 20L70 29" stroke="#ffc0a8" stroke-width="6"/><path d="M36 32L70 40" stroke="#fff5dd" stroke-width="4"/></g>
-      <circle cx="55" cy="6" r="5" fill="#ffc0a8"/><path d="M81 18H85M83 15V21" stroke="#fff5dd" stroke-width="1.6"/>
-      <circle cx="18" cy="24" r="1.9" fill="#9ce8d8"/><circle cx="89" cy="62" r="1.7" fill="#ffc0a8"/>`
+      <circle cx="55" cy="6" r="5" fill="#ffc0a8"/>`
+        : ""
+    }
+    </g>
+    ${
+      party
+        ? `<path d="M${x - 3} ${y}h6M${x} ${y - 4}v8" stroke="#fff5dd" stroke-width="1.8"/>
+      <circle cx="${mx}" cy="${my}" r="2.2" fill="#9ce8d8"/><circle cx="${px}" cy="${py}" r="2" fill="#ffc0a8"/>`
         : ""
     }
   </svg>`;

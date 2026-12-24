@@ -460,7 +460,7 @@ const bytes = (b) => crypto.createHash("sha256").update(b).digest("hex");
       requests.every(
         (s) =>
           (s.startsWith("GET " + url) &&
-            /^(?:app\.css|(?:app|core|model|space|catalog|art|card|assets|exports|storage|zones|zone-data)\.mjs)$/.test(
+            /^(?:app\.css|(?:app|core|model|space|catalog|art|portrait|card|assets|exports|storage|zones|zone-data)\.mjs)$/.test(
               s.slice(("GET " + url).length).split("?")[0],
             ) &&
             s.endsWith("?v=" + version) &&
@@ -519,6 +519,18 @@ const bytes = (b) => crypto.createHash("sha256").update(b).digest("hex");
     assert(!requests.some((s) => s.includes("horizons.eph")));
     await p.click("#bodies");
     assert.equal(await p.locator("[data-body]:checked").count(), 8);
+    const picker = p.locator("#bodyPicker");
+    assert.equal(await picker.locator(".pick svg").count(), 18);
+    assert.match(await picker.innerText(), /Axial tilt 177\.4° · retrograde/);
+    assert.match(await picker.innerText(), /Tilt not shown/);
+    assert.equal(
+      await picker
+        .locator(".pick svg path[stroke-width='1.8']")
+        .evaluateAll(
+          (nodes) => new Set(nodes.map((n) => n.getAttribute("d"))).size,
+        ),
+      18,
+    );
     await p.check('[data-group="1"]');
     await p.check('[data-group="2"]');
     await p.setViewportSize({ width: 1360, height: 1160 });
@@ -896,6 +908,13 @@ const bytes = (b) => crypto.createHash("sha256").update(b).digest("hex");
     for (let i = 0; i < 8; i++) {
       await p.locator(".row").nth(i).click();
       const img = await download("#png");
+      const title = (await p.locator("#info").innerText()).match(
+        /Mercury|Venus|Earth|Mars|Jupiter|Saturn|Uranus|Neptune/,
+      );
+      assert(title);
+      fs.writeFileSync(shot("portrait-" + title[0]), img);
+      if (title[0] === "Uranus")
+        await p.locator("#info").screenshot({ path: shot("uranus-card") });
       assert.equal(img.readUInt32BE(16), 1080);
       assert.equal(img.readUInt32BE(20), 1350);
       images.add(bytes(img));

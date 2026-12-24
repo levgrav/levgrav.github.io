@@ -1,6 +1,7 @@
-import { catalog, defaults, selection } from "./catalog.mjs?v=0.8.0";
-import { names, colors, orbit, kernel, withHorizons } from "./core.mjs?v=0.8.0";
-import { mascot } from "./art.mjs?v=0.8.0";
+import { tiltLabel } from "./portrait.mjs?v=0.8.1";
+import { catalog, defaults, selection } from "./catalog.mjs?v=0.8.1";
+import { names, colors, orbit, kernel, withHorizons } from "./core.mjs?v=0.8.1";
+import { mascot } from "./art.mjs?v=0.8.1";
 import {
   esc,
   opts,
@@ -11,19 +12,19 @@ import {
   tracks,
   between,
   choices,
-} from "./model.mjs?v=0.8.0";
-import { space } from "./space.mjs?v=0.8.0";
-import { milestone, drawCard } from "./card.mjs?v=0.8.0";
+} from "./model.mjs?v=0.8.1";
+import { space } from "./space.mjs?v=0.8.1";
+import { milestone, drawCard } from "./card.mjs?v=0.8.1";
 
-import { setupZonePicker } from "./zones.mjs?v=0.8.0";
-import { openLibrary } from "./storage.mjs?v=0.8.0";
-import { loadAsset } from "./assets.mjs?v=0.8.0";
+import { setupZonePicker } from "./zones.mjs?v=0.8.1";
+import { openLibrary } from "./storage.mjs?v=0.8.1";
+import { loadAsset } from "./assets.mjs?v=0.8.1";
 import {
   webAppUrl,
   download,
   calendarFile,
   deliverCard,
-} from "./exports.mjs?v=0.8.0";
+} from "./exports.mjs?v=0.8.1";
 
 // A static Pages document cannot set frame-ancestors in HTTP response headers.
 if (window.self !== window.top) {
@@ -366,7 +367,7 @@ $("#bodies").onclick = () => {
        .map(
          (b) => `
        <label class="pick"><input type="checkbox" data-body="${b.index}" ${enabled.includes(b.index) ? "checked" : ""}>
-        ${mascot(b.index)}<span>${b.family === "Comets" ? b.label : b.title}<span class="sub">${b.period < 365 ? b.period.toFixed(1) + " days" : (b.period / 365.256).toFixed(2) + " yr"}</span></span></label>`,
+        ${mascot(b.index)}<span>${b.family === "Comets" ? b.label : b.title}<span class="sub">${b.period < 365 ? b.period.toFixed(1) + " days" : (b.period / 365.256).toFixed(2) + " yr"}</span><span class="sub">${tiltLabel(b.index)}</span></span></label>`,
        )
        .join("")}</div></section>`,
      )
